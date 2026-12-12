@@ -253,9 +253,12 @@ int togglePause(const QuietArgs& args, const parser::Context& context) {
     const auto state = recorder::state();
     if (!state.running)
         return common::printError(u"No recording is running"_s, context.json);
+    if (recorder::togglePause())
+        return 0;
+
     if (state.paused)
-        return resume(args, context);
-    return pause(args, context);
+        return fail(u"Failed to resume recording"_s, u"Failed to resume the recorder"_s, args.quiet, context.json);
+    return fail(u"Failed to pause recording"_s, u"Failed to pause the recorder"_s, args.quiet, context.json);
 }
 
 } // namespace caelestia::cli::record
