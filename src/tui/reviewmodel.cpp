@@ -74,6 +74,10 @@ void ReviewModel::toggleRemoval(const QString& package) {
         m_removals << package;
 }
 
+bool ReviewModel::offersBackup() const {
+    return m_input.offerBackup;
+}
+
 bool ReviewModel::backup() const {
     return m_backup;
 }
@@ -81,6 +85,10 @@ bool ReviewModel::backup() const {
 void ReviewModel::toggleBackup() {
     if (m_input.offerBackup)
         m_backup = !m_backup;
+}
+
+bool ReviewModel::offersLegacyClear() const {
+    return m_input.offerLegacyClear;
 }
 
 bool ReviewModel::clearLegacy() const {

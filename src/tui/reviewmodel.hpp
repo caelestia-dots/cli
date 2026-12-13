@@ -50,8 +50,10 @@ public:
     [[nodiscard]] bool removing(const QString& package) const;
     void toggleRemoval(const QString& package);
 
+    [[nodiscard]] bool offersBackup() const;
     [[nodiscard]] bool backup() const;
     void toggleBackup();
+    [[nodiscard]] bool offersLegacyClear() const;
     [[nodiscard]] bool clearLegacy() const;
     void toggleClearLegacy();
 
