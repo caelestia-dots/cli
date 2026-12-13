@@ -76,7 +76,7 @@ private:
         ftxui::Elements rows;
         const auto& groups = m_model.groups();
         for (qsizetype i = 0; i < groups.size(); i++)
-            rows.push_back(row(groups.at(i).name, i == m_menu, !m_inPane));
+            rows.push_back(row(groups.at(i).displayName(), i == m_menu, !m_inPane));
         rows.push_back(ftxui::separatorStyled(m_theme.border));
         rows.push_back(row(u"Review"_s, m_menu == groupCount(), !m_inPane));
         rows.push_back(row(u"Abort"_s, m_menu == groupCount() + 1, !m_inPane));
