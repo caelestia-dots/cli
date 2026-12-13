@@ -73,9 +73,9 @@ public:
 
         auto frame = ftxui::vbox({
                          ftxui::text(" " + m_options.title.toStdString()) | ftxui::bold,
-                         ftxui::separator(),
+                         ftxui::separatorStyled(m_theme.border),
                          ftxui::vbox(std::move(body)) | scrollable(m_theme) | ftxui::flex,
-                         ftxui::separator(),
+                         ftxui::separatorStyled(m_theme.border),
                          ftxui::hbox(std::move(bar)) | ftxui::hcenter,
                      }) |
                      ftxui::borderStyled(m_theme.border);

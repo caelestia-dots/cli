@@ -95,7 +95,7 @@ private:
     }
 
     static void checkConsoleGlyphs(const ftxui::Component& component) {
-        constexpr std::u32string_view k_allowed = U"─│┌┐└┘├┤";
+        constexpr std::u32string_view k_allowed = U"─│┌┐└┘├┤┬┴┼";
         const auto lines = render(component);
         for (const auto& line : lines) {
             const auto glyphs = line.toUcs4();
@@ -125,6 +125,14 @@ private slots:
         press(view, Event::ArrowRight);
         QVERIFY(shows(view, u"[x] firefox"_s));
         QVERIFY(shows(view, u"[ ] zen"_s));
+    }
+
+    void configureHasDividerBetweenMenuAndPane() {
+        ConfigureModel model(m_manifest, initial());
+        const auto lines = render(configureView(model, m_theme, {}));
+        QCOMPARE(lines.at(2).at(25), QChar(u'┬'));
+        QCOMPARE(lines.at(3).at(25), QChar(u'│'));
+        QCOMPARE(lines.at(23).at(25), QChar(u'┴'));
     }
 
     void configureMarksNewMembers() {
