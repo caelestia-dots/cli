@@ -72,6 +72,24 @@ private slots:
         QVERIFY(model.problems().isEmpty());
     }
 
+    void limitsDescribeMinAndMax_data() {
+        QTest::addColumn<int>("min");
+        QTest::addColumn<int>("max");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("none") << 0 << 0 << u""_s;
+        QTest::newRow("exactly") << 2 << 2 << u"Pick exactly 2"_s;
+        QTest::newRow("at least") << 1 << 0 << u"Pick at least 1"_s;
+        QTest::newRow("up to") << 0 << 3 << u"Pick up to 3"_s;
+        QTest::newRow("range") << 1 << 3 << u"Pick 1 to 3"_s;
+    }
+
+    void limitsDescribeMinAndMax() {
+        QFETCH(const int, min);
+        QFETCH(const int, max);
+        QFETCH(const QString, text);
+        QCOMPARE(ConfigureModel::limits({ .min = min, .max = max }), text);
+    }
+
     void singleGroupReplacesPick() {
         ConfigureModel model(m_manifest, initial());
         QVERIFY(model.toggle(u"aur_helper"_s, u"yay"_s));

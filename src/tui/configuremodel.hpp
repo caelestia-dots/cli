@@ -17,6 +17,7 @@ public:
 
     [[nodiscard]] const QList<dots::Group>& groups() const;
     [[nodiscard]] static bool single(const dots::Group& group);
+    [[nodiscard]] static QString limits(const dots::Group& group);
     [[nodiscard]] bool picked(const QString& group, const QString& member) const;
     [[nodiscard]] bool isNew(const QString& group, const QString& member) const;
 
