@@ -13,6 +13,9 @@
 #include "screenshot/screenshot.hpp"
 #include "shell/shell.hpp"
 #include "toggle/toggle.hpp"
+#ifdef CAELESTIA_DEV_COMMANDS
+#include "tui/demo.hpp"
+#endif
 #include "update/update.hpp"
 #include "wallpaper/wallpaper.hpp"
 
@@ -76,6 +79,9 @@ int main(int argc, char** argv) {
             wallpaper::parserNode(),
             install::parserNode(),
             update::parserNode(),
+#ifdef CAELESTIA_DEV_COMMANDS
+            tui::demoNode(),
+#endif
         },
         .version = version,
     });

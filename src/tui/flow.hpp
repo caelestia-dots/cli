@@ -1,0 +1,43 @@
+#pragma once
+
+#include <qhash.h>
+#include <qstring.h>
+#include <qstringlist.h>
+#include <qtypes.h>
+
+#include <functional>
+#include <optional>
+
+#include "caelestia/dots/config.hpp"
+#include "caelestia/dots/manifest.hpp"
+#include "caelestia/dots/plan.hpp"
+#include "tui/reviewmodel.hpp"
+
+namespace caelestia::cli::tui {
+
+struct FlowOptions {
+    QString title;
+    QString confirmLabel;
+    const dots::Manifest* manifest = nullptr;
+    dots::Config config;
+    QHash<QString, QStringList> newMembers;
+
+    enum class Start : quint8 {
+        Configure,
+        Review,
+    } start;
+
+    // plans for a config; called each time the review is entered
+    std::function<ReviewInput(const dots::Config&)> review;
+};
+
+struct FlowResult {
+    dots::Config config;
+    dots::Plan plan;
+    ReviewChoices choices;
+};
+
+// runs full screen until confirmed or aborted (nullopt)
+[[nodiscard]] std::optional<FlowResult> runFlow(const FlowOptions& options);
+
+} // namespace caelestia::cli::tui

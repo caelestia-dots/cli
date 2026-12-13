@@ -1,0 +1,325 @@
+#include <qtest.h>
+
+#include <ftxui/component/component.hpp>
+#include <ftxui/component/event.hpp>
+#include <ftxui/screen/screen.hpp>
+
+#include "caelestia/dots/config.hpp"
+#include "caelestia/dots/manifest.hpp"
+#include "tui/configuremodel.hpp"
+#include "tui/configureview.hpp"
+#include "tui/reviewmodel.hpp"
+#include "tui/reviewview.hpp"
+#include "tui/theme.hpp"
+
+using caelestia::cli::tui::ConfigureModel;
+using caelestia::cli::tui::configureView;
+using caelestia::cli::tui::ReviewInput;
+using caelestia::cli::tui::ReviewModel;
+using caelestia::cli::tui::reviewView;
+using caelestia::cli::tui::Theme;
+using caelestia::cli::tui::themeFor;
+using caelestia::dots::Config;
+using ftxui::Event;
+using Qt::StringLiterals::operator""_s;
+
+namespace {
+
+constexpr auto k_manifest = R"(
+version = 1
+
+[[groups]]
+name = "aur_helper"
+default = ["paru"]
+min = 1
+max = 1
+[[groups.members]]
+name = "paru"
+[[groups.members]]
+name = "yay"
+
+[[groups]]
+name = "browser"
+default = ["firefox"]
+min = 1
+max = 2
+[[groups.members]]
+name = "firefox"
+[[groups.members]]
+name = "zen"
+)";
+
+class ViewTest : public QObject {
+    Q_OBJECT
+
+private:
+    caelestia::dots::Manifest m_manifest = caelestia::dots::parseManifest(QString::fromUtf8(k_manifest));
+    Theme m_theme = themeFor(u"linux");
+
+    [[nodiscard]] static Config initial() {
+        Config config;
+        config.groups[u"aur_helper"_s] = { u"paru"_s };
+        config.groups[u"browser"_s] = { u"firefox"_s };
+        return config;
+    }
+
+    [[nodiscard]] static QStringList render(const ftxui::Component& component) {
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(80), ftxui::Dimension::Fixed(25));
+        ftxui::Render(screen, component->Render());
+        QStringList lines;
+        for (int y = 0; y < screen.dimy(); y++) {
+            QString line;
+            for (int x = 0; x < screen.dimx(); x++)
+                line += QString::fromStdString(screen.PixelAt(x, y).character).leftJustified(1);
+            lines << line;
+        }
+        return lines;
+    }
+
+    [[nodiscard]] static bool shows(const ftxui::Component& component, const QString& text) {
+        return render(component).join(u'\n').contains(text);
+    }
+
+    static void press(const ftxui::Component& component, const Event& event, int times = 1) {
+        for (int i = 0; i < times; i++)
+            QVERIFY(component->OnEvent(event));
+    }
+
+    [[nodiscard]] static ReviewInput sample() {
+        ReviewInput input;
+        input.plan.enabled = { u"shell"_s };
+        input.plan.packagesToInstall = { u"foot"_s, u"fish"_s };
+        input.plan.packagesToRemove = { u"old"_s, u"older"_s };
+        input.offerBackup = true;
+        return input;
+    }
+
+    static void checkConsoleGlyphs(const ftxui::Component& component) {
+        constexpr std::u32string_view k_allowed = U"─│┌┐└┘├┤";
+        const auto lines = render(component);
+        for (const auto& line : lines) {
+            const auto glyphs = line.toUcs4();
+            for (const auto cp : glyphs)
+                QVERIFY2(cp < 0x80 || k_allowed.find(static_cast<char32_t>(cp)) != std::u32string_view::npos,
+                    qPrintable(QString::number(cp, 16)));
+        }
+    }
+
+private slots:
+
+    void configureShowsGroupsAndPicks() {
+        ConfigureModel model(m_manifest, initial());
+        const auto view = configureView(model, m_theme, { .title = u"Caelestia install"_s });
+
+        QVERIFY(shows(view, u"Caelestia install"_s));
+        for (const auto* text : { "aur_helper", "browser", "Review", "Abort", "q abort" })
+            QVERIFY2(shows(view, QString::fromLatin1(text)), text);
+
+        press(view, Event::Return);
+        QVERIFY(shows(view, u"(*) paru"_s));
+        QVERIFY(shows(view, u"( ) yay"_s));
+        QVERIFY(shows(view, u"Current: paru"_s));
+
+        press(view, Event::Escape);
+        press(view, Event::ArrowDown);
+        press(view, Event::ArrowRight);
+        QVERIFY(shows(view, u"[x] firefox"_s));
+        QVERIFY(shows(view, u"[ ] zen"_s));
+    }
+
+    void configureMarksNewMembers() {
+        ConfigureModel model(m_manifest, initial(), { { u"browser"_s, { u"zen"_s } } });
+        const auto view = configureView(model, m_theme, {});
+        press(view, Event::ArrowDown);
+        press(view, Event::Return);
+        QVERIFY(shows(view, u"[ ] zen (new)"_s));
+        QVERIFY(!shows(view, u"firefox (new)"_s));
+    }
+
+    void configureNavigationAndToggles() {
+        ConfigureModel model(m_manifest, initial());
+        const auto view = configureView(model, m_theme, {});
+
+        QVERIFY(!view->OnEvent(Event::Character(' ')));
+
+        press(view, Event::ArrowDown);
+        press(view, Event::Return);
+        press(view, Event::ArrowDown);
+        press(view, Event::Character(' '));
+        QVERIFY(model.picked(u"browser"_s, u"zen"_s));
+
+        press(view, Event::Escape);
+        QVERIFY(!view->OnEvent(Event::Character(' ')));
+        QVERIFY(model.picked(u"browser"_s, u"zen"_s));
+        press(view, Event::ArrowRight);
+        press(view, Event::ArrowDown);
+        press(view, Event::Character(' '));
+        QVERIFY(!model.picked(u"browser"_s, u"zen"_s));
+        press(view, Event::ArrowLeft);
+    }
+
+    void configureRefusesReviewWhileProblems() {
+        ConfigureModel model(m_manifest, initial());
+        int reviews = 0;
+        int aborts = 0;
+        const auto view = configureView(model, m_theme,
+            {
+                .review =
+                    [&] {
+                        reviews++;
+                    },
+                .abort =
+                    [&] {
+                        aborts++;
+                    },
+            });
+
+        press(view, Event::ArrowDown);
+        press(view, Event::Return);
+        press(view, Event::Character(' '));
+        QVERIFY(!model.problems().isEmpty());
+        press(view, Event::Escape);
+
+        press(view, Event::ArrowDown);
+        press(view, Event::Return);
+        QCOMPARE(reviews, 0);
+        const auto problems = model.problems();
+        QVERIFY(shows(view, problems.first()));
+
+        press(view, Event::ArrowUp);
+        press(view, Event::Return);
+        press(view, Event::Character(' '));
+        QVERIFY(model.problems().isEmpty());
+        press(view, Event::Escape);
+        press(view, Event::ArrowDown);
+        press(view, Event::Return);
+        QCOMPARE(reviews, 1);
+
+        press(view, Event::ArrowDown);
+        press(view, Event::Return);
+        QCOMPARE(aborts, 1);
+        press(view, Event::Character('q'));
+        QCOMPARE(aborts, 2);
+    }
+
+    void reviewShowsSectionsAndToggles() {
+        ReviewModel model(sample());
+        const auto view = reviewView(model, m_theme, { .title = u"Caelestia install"_s, .confirmLabel = u"Install"_s });
+
+        for (const auto* text : {
+                 "Packages to install (2)",
+                 "foot",
+                 "Packages to remove (2)",
+                 "[x] old",
+                 "[x] older",
+                 "[x] Back up",
+                 "Install",
+                 "Change components",
+                 "Abort",
+             })
+            QVERIFY2(shows(view, QString::fromLatin1(text)), text);
+
+        QStringList rows;
+        const auto lines = render(view);
+        for (const auto& line : lines) {
+            if (line.contains(u"[x] old "_s))
+                rows << line;
+        }
+        QCOMPARE(rows.size(), 1);
+
+        press(view, Event::ArrowDown, 6);
+        press(view, Event::Character(' '));
+        QVERIFY(!model.removing(u"old"_s));
+        QVERIFY(shows(view, u"[ ] old"_s));
+        press(view, Event::ArrowDown, 3);
+        press(view, Event::Character(' '));
+        QVERIFY(!model.backup());
+    }
+
+    void reviewActionsAndAbort() {
+        ReviewModel model(sample());
+        QStringList calls;
+        const auto view = reviewView(model, m_theme,
+            {
+                .confirmLabel = u"Install"_s,
+                .confirm =
+                    [&] {
+                        calls << u"confirm"_s;
+                    },
+                .changeComponents =
+                    [&] {
+                        calls << u"change"_s;
+                    },
+                .abort =
+                    [&] {
+                        calls << u"abort"_s;
+                    },
+            });
+
+        press(view, Event::ArrowDown, 100);
+        press(view, Event::Return);
+        press(view, Event::ArrowRight);
+        press(view, Event::Return);
+        press(view, Event::ArrowRight);
+        press(view, Event::Return);
+        press(view, Event::Character('q'));
+        QCOMPARE(calls, (QStringList{ u"confirm"_s, u"change"_s, u"abort"_s, u"abort"_s }));
+    }
+
+    void reviewOffersCloseWhenNothingToDo() {
+        ReviewModel model{ ReviewInput{} };
+        int confirms = 0;
+        const auto view = reviewView(model, m_theme,
+            {
+                .title = u"Caelestia update"_s,
+                .confirmLabel = u"Update"_s,
+                .confirm =
+                    [&] {
+                        confirms++;
+                    },
+            });
+
+        QVERIFY(shows(view, u"Close"_s));
+        QVERIFY(!shows(view, u"Update"_s.append(u" ")));
+        press(view, Event::Return);
+        QCOMPARE(confirms, 1);
+    }
+
+    void asciiViewsUseConsoleGlyphsOnly() {
+        ConfigureModel configure(m_manifest, initial(), { { u"browser"_s, { u"zen"_s } } });
+        const auto configureComp = configureView(configure, m_theme, {});
+        checkConsoleGlyphs(configureComp);
+        press(configureComp, Event::Return);
+        checkConsoleGlyphs(configureComp);
+
+        ReviewModel review(sample());
+        checkConsoleGlyphs(reviewView(review, m_theme, { .confirmLabel = u"Install"_s }));
+    }
+
+    void longReviewFitsHeight() {
+        ReviewInput input;
+        for (int i = 0; i < 60; i++)
+            input.plan.place << caelestia::dots::FileChange{ .repoPath = u"f"_s, .dest = u"/home/u/file%1"_s.arg(i) };
+        ReviewModel model(input);
+        for (const auto& theme : { m_theme, themeFor(u"xterm") }) {
+            const auto view = reviewView(model, theme, { .confirmLabel = u"Install"_s });
+            const auto lines = render(view);
+            QCOMPARE(lines.size(), 25);
+            QVERIFY(lines.constLast().contains(u"q abort"_s));
+            QVERIFY(shows(view, u"Install"_s));
+            QVERIFY(!shows(view, u"file59"_s));
+
+            press(view, Event::ArrowDown, 59);
+            QVERIFY(shows(view, u"file59"_s));
+            QVERIFY(!shows(view, u"file0 "_s));
+            const auto after = render(view);
+            QVERIFY(after.constLast().contains(u"q abort"_s));
+        }
+    }
+};
+
+} // namespace
+
+QTEST_APPLESS_MAIN(ViewTest)
+
+#include "view_test.moc"
