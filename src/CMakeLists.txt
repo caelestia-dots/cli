@@ -16,6 +16,7 @@ add_subdirectory(scheme)
 add_subdirectory(screenshot)
 add_subdirectory(shell)
 add_subdirectory(toggle)
+add_subdirectory(tui)
 add_subdirectory(update)
 add_subdirectory(wallpaper)
 
@@ -35,6 +36,7 @@ target_link_libraries(caelestia PRIVATE
     caelestia-screenshot
     caelestia-shell
     caelestia-toggle
+    caelestia-tui
     caelestia-update
     caelestia-wallpaper
 )

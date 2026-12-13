@@ -17,6 +17,8 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Network DBus)
 qt_standard_project_setup()
 
+find_package(ftxui 7 REQUIRED)
+
 option(BUILD_TESTING "Build tests" OFF)
 option(CAELESTIA_DEV_COMMANDS "Enable commands intended for CI/dev builds only" OFF)
 

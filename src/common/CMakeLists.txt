@@ -2,6 +2,7 @@ add_library(caelestia-common STATIC
     ansi.hpp
     error.cpp
     notify.cpp
+    output.cpp
     target.hpp
 )
 add_include(caelestia-common)
