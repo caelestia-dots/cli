@@ -24,6 +24,18 @@ bool ConfigureModel::single(const dots::Group& group) {
     return group.max == 1;
 }
 
+QString ConfigureModel::limits(const dots::Group& group) {
+    if (group.min == 0 && group.max == 0)
+        return {};
+    if (group.min == group.max)
+        return u"Pick exactly %1"_s.arg(group.min);
+    if (group.max == 0)
+        return u"Pick at least %1"_s.arg(group.min);
+    if (group.min == 0)
+        return u"Pick up to %1"_s.arg(group.max);
+    return u"Pick %1 to %2"_s.arg(group.min).arg(group.max);
+}
+
 bool ConfigureModel::picked(const QString& group, const QString& member) const {
     return m_config.groups.value(group).contains(member);
 }

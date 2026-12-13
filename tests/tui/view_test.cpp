@@ -135,6 +135,38 @@ private slots:
         QCOMPARE(lines.at(23).at(25), QChar(u'┴'));
     }
 
+    void configureShowsGroupLimits() {
+        const auto manifest = caelestia::dots::parseManifest(QString::fromUtf8(R"(
+version = 1
+
+[[groups]]
+name = "extras"
+[[groups.members]]
+name = "a"
+
+[[groups]]
+name = "A very long group name with spaces"
+min = 1
+max = 2
+[[groups.members]]
+name = "b"
+)"));
+        ConfigureModel model(manifest, {});
+        const auto view = configureView(model, m_theme, {});
+
+        auto lines = render(view);
+        QVERIFY(!shows(view, u"Pick"_s));
+        QCOMPARE(lines.at(3).mid(26, 6), u" [ ] a"_s);
+
+        press(view, Event::ArrowDown);
+        lines = render(view);
+        QVERIFY(lines.at(3).contains(u"│ Pick 1 to 2"_s));
+        QVERIFY(lines.at(4).contains(u"[ ] b"_s));
+        QVERIFY(lines.at(4).startsWith(u"│ A very long group name"_s));
+        QCOMPARE(lines.at(4).at(25), QChar(u'│'));
+        QVERIFY(lines.at(4).endsWith(u'│'));
+    }
+
     void configureMarksNewMembers() {
         ConfigureModel model(m_manifest, initial(), { { u"browser"_s, { u"zen"_s } } });
         const auto view = configureView(model, m_theme, {});

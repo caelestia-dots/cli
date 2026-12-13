@@ -89,6 +89,8 @@ private:
             return ftxui::emptyElement();
 
         ftxui::Elements rows;
+        if (const auto limits = ConfigureModel::limits(*group); !limits.isEmpty())
+            rows.push_back(ftxui::text(" " + limits.toStdString()) | ftxui::dim);
         const auto single = ConfigureModel::single(*group);
         for (qsizetype i = 0; i < group->members.size(); i++) {
             const auto& name = group->members.at(i).name;
