@@ -16,6 +16,7 @@
   ffmpeg,
   dconf,
   killall,
+  ftxui,
   caelestia-shell,
   withShell ? false,
   discordBin ? "discord",
@@ -55,6 +56,7 @@ python3.pkgs.buildPythonApplication {
       ffmpeg
       dconf
       killall
+      ftxui
     ]
     ++ lib.optional withShell caelestia-shell;
 
