@@ -167,6 +167,33 @@ name = "b"
         QVERIFY(lines.at(4).endsWith(u'│'));
     }
 
+    void configureShowsGroupLabels() {
+        const auto manifest = caelestia::dots::parseManifest(QString::fromUtf8(R"(
+version = 1
+
+[[groups]]
+name = "bar_style"
+label = "Bar style"
+[[groups.members]]
+name = "paru"
+
+[[groups]]
+name = "browser"
+[[groups.members]]
+name = "zen"
+)"));
+        ConfigureModel model(manifest, {});
+        const auto view = configureView(model, m_theme, {});
+
+        QVERIFY(shows(view, u"Bar style"_s));
+        QVERIFY(!shows(view, u"bar_style"_s));
+        QVERIFY(shows(view, u"browser"_s));
+
+        press(view, Event::Return);
+        press(view, Event::Character(' '));
+        QVERIFY(model.picked(u"bar_style"_s, u"paru"_s));
+    }
+
     void configureMarksNewMembers() {
         ConfigureModel model(m_manifest, initial(), { { u"browser"_s, { u"zen"_s } } });
         const auto view = configureView(model, m_theme, {});

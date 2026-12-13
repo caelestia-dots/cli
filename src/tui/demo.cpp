@@ -15,6 +15,7 @@ version = 1
 
 [[groups]]
 name = "aur_helper"
+label = "AUR helper"
 default = ["paru"]
 min = 1
 max = 1
@@ -25,6 +26,7 @@ name = "yay"
 
 [[groups]]
 name = "browser"
+label = "Browser"
 default = ["firefox"]
 min = 1
 max = 2
