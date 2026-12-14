@@ -11,6 +11,7 @@ Theme themeFor(QStringView term) {
             .ascii = true,
             .border = ftxui::LIGHT,
             .line = ftxui::dim,
+            .accent = ftxui::Color::Cyan,
             .cursor = ">",
             .radioOn = "(*) ",
             .radioOff = "( ) ",
@@ -38,8 +39,37 @@ bool interactive(bool noConfirm) {
     return !noConfirm && isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
 }
 
-ftxui::Element separator(const Theme& theme) {
-    return ftxui::separatorStyled(theme.border) | theme.line;
+ftxui::Element pane(const Theme& theme, int key, const std::string& title, bool active, ftxui::Element content) {
+    const auto label = [&](const std::string& text) {
+        const auto element = ftxui::text(text) | ftxui::clear_under;
+        return active ? element | ftxui::bold | ftxui::color(ftxui::Color::Green) : element;
+    };
+    const auto margin = [](ftxui::WidthOrHeight direction) {
+        return ftxui::emptyElement() | ftxui::size(direction, ftxui::EQUAL, 1);
+    };
+    // the line style covers the whole border box, so the content clears its own cells
+    return ftxui::dbox({
+        ftxui::filler() | ftxui::borderStyled(theme.border) | (active ? ftxui::color(ftxui::Color::Green) : theme.line),
+        ftxui::hbox({
+            margin(ftxui::WIDTH),
+            ftxui::vbox({
+                margin(ftxui::HEIGHT),
+                std::move(content) | ftxui::clear_under | ftxui::flex,
+                margin(ftxui::HEIGHT),
+            }) | ftxui::flex,
+            margin(ftxui::WIDTH),
+        }),
+        // the gaps around the key let the border show through
+        ftxui::vbox({
+            ftxui::hbox({
+                ftxui::emptyElement() | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2),
+                label("[" + std::to_string(key) + "]"),
+                margin(ftxui::WIDTH),
+                label(title),
+            }),
+            ftxui::filler(),
+        }),
+    });
 }
 
 ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content) {
@@ -77,42 +107,16 @@ ftxui::Element page(const Theme& theme, const QString& title, Step step, ftxui::
         const auto element = ftxui::text(label);
         return labelled == step ? element | ftxui::bold | ftxui::color(theme.accent) : element | ftxui::dim;
     };
-    const auto gap = [] {
-        return ftxui::emptyElement() | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 2);
-    };
 
-    // drawn over the top border; clear_under keeps its cells from taking the border colour
     auto heading = ftxui::hbox({
-        gap(),
-        ftxui::text(" " + title.toStdString() + " ") | ftxui::bold | ftxui::clear_under,
+        ftxui::text(" " + title.toStdString()) | ftxui::bold,
         ftxui::filler(),
-        ftxui::hbox({
-            ftxui::text(" "),
-            stepLabel("Components", Step::Configure),
-            ftxui::text(" " + theme.stepArrow + " ") | ftxui::dim,
-            stepLabel("Review", Step::Review),
-            ftxui::text(" "),
-        }) | ftxui::clear_under,
-        gap(),
+        stepLabel("Components", Step::Configure),
+        ftxui::text(" " + theme.stepArrow + " ") | ftxui::dim,
+        stepLabel("Review", Step::Review),
+        ftxui::text(" "),
     });
-    const auto margin = [](ftxui::WidthOrHeight direction) {
-        return ftxui::emptyElement() | ftxui::size(direction, ftxui::EQUAL, 1);
-    };
-    // the line style covers the whole border box, so the body clears its own cells
-    auto frame = ftxui::dbox({
-        ftxui::filler() | ftxui::borderStyled(theme.border) | theme.line,
-        ftxui::hbox({
-            margin(ftxui::WIDTH),
-            ftxui::vbox({
-                margin(ftxui::HEIGHT),
-                std::move(body) | ftxui::clear_under | ftxui::flex,
-                margin(ftxui::HEIGHT),
-            }) | ftxui::flex,
-            margin(ftxui::WIDTH),
-        }),
-        ftxui::vbox({ std::move(heading), ftxui::filler() }),
-    });
-    return ftxui::vbox({ std::move(frame) | ftxui::flex, std::move(footer) });
+    return ftxui::vbox({ std::move(heading), std::move(body) | ftxui::flex, std::move(footer) });
 }
 
 } // namespace caelestia::cli::tui

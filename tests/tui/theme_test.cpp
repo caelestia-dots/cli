@@ -7,7 +7,7 @@
 #include "tui/theme.hpp"
 
 using caelestia::cli::tui::page;
-using caelestia::cli::tui::separator;
+using caelestia::cli::tui::pane;
 using caelestia::cli::tui::Step;
 using Qt::StringLiterals::operator""_s;
 using caelestia::cli::tui::applyTheme;
@@ -31,7 +31,8 @@ private slots:
     void linuxConsoleAvoidsBrightColours() {
         const auto theme = themeFor(u"linux");
         const auto doc = page(theme, u"Title"_s, Step::Configure,
-            ftxui::hbox({ ftxui::text("a"), separator(theme), ftxui::text("b") }), ftxui::text(""));
+            ftxui::hbox({ pane(theme, 0, "a", true, ftxui::text("a")), pane(theme, 1, "b", false, ftxui::text("b")) }),
+            ftxui::text(""));
         auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(60), ftxui::Dimension::Fixed(5));
         ftxui::Render(screen, doc);
         const auto out = QString::fromStdString(screen.ToString());

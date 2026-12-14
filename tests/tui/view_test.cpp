@@ -128,30 +128,43 @@ private slots:
         QVERIFY(shows(view, u"[ ] zen"_s));
     }
 
-    void onlyBorderLinesAreDimmed() {
+    void onlyInactiveBordersAreDimmed() {
         ConfigureModel model(m_manifest, initial());
         const auto view = configureView(model, m_theme, { .title = u"Caelestia install"_s });
         auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(80), ftxui::Dimension::Fixed(25));
         ftxui::Render(screen, view->Render());
 
-        const auto title = static_cast<int>(render(view).constFirst().indexOf(u"Caelestia"_s));
-        const auto inactive = static_cast<int>(render(view).constFirst().indexOf(u"Review"_s));
-        QVERIFY(title > 0 && inactive > 0);
-        QVERIFY(screen.PixelAt(0, 0).dim);
-        QVERIFY(screen.PixelAt(25, 5).dim);
-        QVERIFY(!screen.PixelAt(title, 0).dim);
-        QVERIFY(!screen.PixelAt(title - 1, 0).dim);
-        QVERIFY(!screen.PixelAt(inactive + 6, 0).dim);
-        QVERIFY(!screen.PixelAt(2, 1).dim);
-        QVERIFY(!screen.PixelAt(30, 2).dim);
+        QVERIFY(!screen.PixelAt(0, 1).dim);
+        QVERIFY(screen.PixelAt(26, 1).dim);
+        QVERIFY(screen.PixelAt(0, 20).dim);
+        QVERIFY(!screen.PixelAt(28, 1).dim);
+        QVERIFY(!screen.PixelAt(2, 2).dim);
+        QVERIFY(!screen.PixelAt(30, 3).dim);
     }
 
-    void configureHasDividerBetweenMenuAndPane() {
+    void configurePanesHaveOwnBorders() {
         ConfigureModel model(m_manifest, initial());
         const auto lines = render(configureView(model, m_theme, {}));
-        QCOMPARE(lines.at(0).at(25), QChar(u'┬'));
-        QCOMPARE(lines.at(1).at(25), QChar(u'│'));
-        QCOMPARE(lines.at(23).at(25), QChar(u'┴'));
+        QVERIFY(lines.at(1).startsWith(u"┌─[1]─Groups─"_s));
+        QCOMPARE(lines.at(1).mid(25, 18), u"┐┌─[2]─aur_helper─"_s);
+        QCOMPARE(lines.at(19).left(27), u"└"_s + u"─"_s.repeated(24) + u"┘│"_s);
+        QVERIFY(lines.at(20).startsWith(u"┌─[3]─Actions─"_s));
+        QCOMPARE(lines.at(23).mid(25, 2), u"┘└"_s);
+        QVERIFY(lines.at(23).endsWith(u'┘'));
+    }
+
+    void configureJumpKeysFocusPanes() {
+        ConfigureModel model(m_manifest, initial());
+        const auto view = configureView(model, m_theme, {});
+
+        press(view, Event::ArrowDown);
+        press(view, Event::Character('2'));
+        QVERIFY(shows(view, u">[x] firefox"_s));
+        press(view, Event::Character('3'));
+        QVERIFY(shows(view, u">Review"_s));
+        QVERIFY(shows(view, u"[x] firefox"_s));
+        press(view, Event::Character('1'));
+        QVERIFY(shows(view, u">browser"_s));
     }
 
     void configureShowsGroupLimits() {
@@ -175,19 +188,18 @@ name = "b"
 
         auto lines = render(view);
         QVERIFY(!shows(view, u"Pick"_s));
-        QVERIFY(lines.at(1).contains(u" 0/1 │"_s));
-        QVERIFY(lines.at(1).endsWith(u" 0 picked │"_s));
-        QCOMPARE(lines.at(2).mid(26, 6), u" [ ] a"_s);
+        QVERIFY(lines.at(2).contains(u" 0/1 │"_s));
+        QVERIFY(lines.at(2).endsWith(u" 0 picked │"_s));
+        QCOMPARE(lines.at(3).mid(27, 6), u" [ ] a"_s);
 
         press(view, Event::ArrowDown);
         lines = render(view);
-        QVERIFY(lines.at(1).contains(u"│ Pick 1 to 2"_s));
-        QVERIFY(lines.at(1).endsWith(u" 0 of 1 picked, pick 1 more │"_s));
-        QVERIFY(lines.at(2).contains(u"[ ] b"_s));
-        QVERIFY(lines.at(2).startsWith(u"│>A very long group"_s));
-        QVERIFY(lines.at(2).contains(u" 0/1 │"_s));
-        QCOMPARE(lines.at(2).at(25), QChar(u'│'));
-        QVERIFY(lines.at(2).endsWith(u'│'));
+        QVERIFY(lines.at(2).contains(u"│ Pick 1 to 2"_s));
+        QVERIFY(lines.at(2).endsWith(u" 0 of 1 picked, pick 1 more │"_s));
+        QVERIFY(lines.at(3).contains(u"[ ] b"_s));
+        QVERIFY(lines.at(3).startsWith(u"│>A very long group"_s));
+        QVERIFY(lines.at(3).contains(u" 0/1 ││"_s));
+        QVERIFY(lines.at(3).endsWith(u'│'));
     }
 
     void configureShowsGroupLabels() {
@@ -241,11 +253,34 @@ name = "zen"
         press(view, Event::Escape);
         QVERIFY(!view->OnEvent(Event::Character(' ')));
         QVERIFY(model.picked(u"browser"_s, u"zen"_s));
-        press(view, Event::ArrowRight);
+        press(view, Event::Return);
         press(view, Event::ArrowDown);
         press(view, Event::Character(' '));
         QVERIFY(!model.picked(u"browser"_s, u"zen"_s));
-        press(view, Event::ArrowLeft);
+    }
+
+    void configureArrowsStayInPaneOrCycle() {
+        ConfigureModel model(m_manifest, initial());
+        const auto view = configureView(model, m_theme, {});
+
+        press(view, Event::ArrowDown, 5);
+        QVERIFY(shows(view, u">browser"_s));
+        press(view, Event::ArrowUp, 5);
+        QVERIFY(shows(view, u">aur_helper"_s));
+
+        press(view, Event::ArrowRight);
+        QVERIFY(shows(view, u">(*) paru"_s));
+        press(view, Event::ArrowRight);
+        QVERIFY(shows(view, u">Review"_s));
+        press(view, Event::ArrowUp);
+        QVERIFY(shows(view, u">Review"_s));
+        press(view, Event::ArrowDown, 5);
+        QVERIFY(shows(view, u">Abort"_s));
+
+        press(view, Event::ArrowRight);
+        QVERIFY(shows(view, u">aur_helper"_s));
+        press(view, Event::ArrowLeft, 2);
+        QVERIFY(shows(view, u">(*) paru"_s));
     }
 
     void configureSkipsUnpickedWhenGroupIsFull() {
@@ -302,25 +337,6 @@ name = "c"
         QCOMPARE(aborts, 1);
     }
 
-    void configureShortcutSelectsReview() {
-        ConfigureModel model(m_manifest, initial());
-        int reviews = 0;
-        const auto view = configureView(model, m_theme,
-            {
-                .review =
-                    [&] {
-                        reviews++;
-                    },
-            });
-
-        press(view, Event::Return);
-        press(view, Event::Character('r'));
-        QVERIFY(shows(view, u">Review"_s));
-        QCOMPARE(reviews, 0);
-        press(view, Event::Return);
-        QCOMPARE(reviews, 1);
-    }
-
     void configureRefusesReviewWhileProblems() {
         ConfigureModel model(m_manifest, initial());
         int reviews = 0;
@@ -343,7 +359,7 @@ name = "c"
         QVERIFY(!model.problems().isEmpty());
         press(view, Event::Escape);
 
-        press(view, Event::ArrowDown);
+        press(view, Event::Character('3'));
         press(view, Event::Return);
         QCOMPARE(reviews, 0);
         const auto problems = model.problems();
@@ -352,12 +368,11 @@ name = "c"
         press(view, Event::Escape);
         QVERIFY(!shows(view, u"Cannot review yet"_s));
 
-        press(view, Event::ArrowUp);
+        press(view, Event::Character('1'));
         press(view, Event::Return);
         press(view, Event::Character(' '));
         QVERIFY(model.problems().isEmpty());
-        press(view, Event::Escape);
-        press(view, Event::ArrowDown);
+        press(view, Event::Character('3'));
         press(view, Event::Return);
         QCOMPARE(reviews, 1);
 
@@ -392,9 +407,12 @@ name = "c"
                 rows << line;
         }
         QCOMPARE(rows.size(), 1);
-        QVERIFY(lines.at(1).contains(u"Components (1)"_s));
-        QVERIFY(lines.at(1).contains(u"│ Packages to remove (2)"_s));
-        QVERIFY(lines.at(2).contains(u"│>[x] old"_s));
+        QVERIFY(lines.at(1).startsWith(u"┌─[1]─Changes─"_s));
+        QVERIFY(lines.at(1).contains(u"┐┌─[2]─Decisions─"_s));
+        QVERIFY(lines.at(2).contains(u"Components (1)"_s));
+        QVERIFY(lines.at(2).contains(u"││ Packages to remove (2)"_s));
+        QVERIFY(lines.at(3).contains(u"││>[x] old"_s));
+        QVERIFY(lines.at(21).startsWith(u"┌─[3]─Actions─"_s));
         QVERIFY(shows(view, u"+ foot"_s));
 
         press(view, Event::Character(' '));
@@ -441,17 +459,18 @@ name = "c"
                     },
             });
 
-        press(view, Event::ArrowDown, 100);
+        press(view, Event::Character('3'));
+        press(view, Event::ArrowUp);
         press(view, Event::Return);
-        press(view, Event::ArrowRight);
+        press(view, Event::ArrowDown);
         press(view, Event::Return);
-        press(view, Event::ArrowRight);
+        press(view, Event::ArrowDown, 5);
         press(view, Event::Return);
         press(view, Event::Character('q'));
         QCOMPARE(calls, (QStringList{ u"confirm"_s, u"change"_s, u"abort"_s, u"abort"_s }));
     }
 
-    void reviewShortcutJumpsToButtons() {
+    void reviewArrowsStayInPaneOrCycle() {
         ReviewModel model(sample());
         int confirms = 0;
         const auto view = reviewView(model, m_theme,
@@ -463,10 +482,47 @@ name = "c"
                     },
             });
 
-        press(view, Event::Character('b'));
+        press(view, Event::ArrowDown, 100);
+        QVERIFY(shows(view, u">[x] Back up"_s));
+        press(view, Event::Return);
+        QCOMPARE(confirms, 0);
+
+        press(view, Event::ArrowLeft);
+        QVERIFY(shows(view, u">  shell"_s));
+        press(view, Event::ArrowRight, 2);
+        QVERIFY(!shows(view, u">[ ] Back up"_s));
+        press(view, Event::Return);
+        QCOMPARE(confirms, 1);
+
+        press(view, Event::ArrowRight);
+        QVERIFY(shows(view, u">  shell"_s));
+        press(view, Event::ArrowLeft, 2);
+        QVERIFY(shows(view, u">[ ] Back up"_s));
+    }
+
+    void reviewJumpKeysFocusPanes() {
+        ReviewModel model(sample());
+        int confirms = 0;
+        const auto view = reviewView(model, m_theme,
+            {
+                .confirmLabel = u"Install"_s,
+                .confirm =
+                    [&] {
+                        confirms++;
+                    },
+            });
+
+        QVERIFY(!view->OnEvent(Event::Character('b')));
+        press(view, Event::Character('1'));
+        QVERIFY(shows(view, u">  shell"_s));
+        QVERIFY(!shows(view, u">[x] old"_s));
+        press(view, Event::Character('3'));
+        QVERIFY(!shows(view, u">  shell"_s));
         QVERIFY(model.removing(u"old"_s));
         press(view, Event::Return);
         QCOMPARE(confirms, 1);
+        press(view, Event::Character('2'));
+        QVERIFY(shows(view, u">[x] old"_s));
     }
 
     void reviewOffersCloseWhenNothingToDo() {

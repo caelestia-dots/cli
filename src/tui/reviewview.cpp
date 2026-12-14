@@ -19,6 +19,8 @@ namespace caelestia::cli::tui {
 namespace {
 
 constexpr int k_minDecisionsWidth = 32;
+constexpr int k_panes = 3;
+constexpr int k_barNumber = 2;
 
 struct Row {
     QString gutter;
@@ -46,7 +48,7 @@ void settle(const QList<Row>& rows, qsizetype& current) {
 }
 
 int decisionsWidth() {
-    return std::max(k_minDecisionsWidth, (ftxui::Terminal::Size().dimx - 2) * 2 / 5);
+    return std::max(k_minDecisionsWidth, (ftxui::Terminal::Size().dimx - 4) * 2 / 5);
 }
 
 QStringList wrap(const QString& text, qsizetype width) {
@@ -102,11 +104,10 @@ public:
 
     ftxui::Element render() {
         ftxui::Elements panes;
-        panes.push_back(renderPane(Pane::Changes) | ftxui::flex);
-        if (!decisionRows().isEmpty()) {
-            panes.push_back(separator(m_theme));
-            panes.push_back(renderPane(Pane::Decisions) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, decisionsWidth()));
-        }
+        panes.push_back(pane(m_theme, 1, "Changes", active(Pane::Changes), renderPane(Pane::Changes)) | ftxui::flex);
+        if (!decisionRows().isEmpty())
+            panes.push_back(pane(m_theme, 2, "Decisions", active(Pane::Decisions), renderPane(Pane::Decisions)) |
+                            ftxui::size(ftxui::WIDTH, ftxui::EQUAL, decisionsWidth() + 2));
 
         ftxui::Elements bar;
         const auto labels = barLabels();
@@ -114,25 +115,31 @@ public:
         for (qsizetype i = 0; i < labels.size(); i++) {
             const auto color = colors.at(static_cast<size_t>(i));
             auto entry = ftxui::text(u" %1 "_s.arg(labels.at(i)).toStdString());
-            if (m_inBar && i == m_bar)
-                entry = entry | ftxui::bold | ftxui::color(ftxui::Color::Black) | ftxui::bgcolor(color);
-            else
+            if (m_inBar && i == m_bar) {
+                // the console brightens bold text, which washes out the black
+                entry = entry | (m_theme.ascii ? ftxui::nothing : ftxui::bold) | ftxui::color(ftxui::Color::Black) |
+                        ftxui::bgcolor(color);
+            } else {
                 entry = entry | ftxui::color(color);
+            }
             bar.push_back(std::move(entry));
             bar.push_back(ftxui::text(" "));
         }
 
         auto body = ftxui::vbox({
             ftxui::hbox(std::move(panes)) | ftxui::flex,
-            separator(m_theme),
-            ftxui::hbox(std::move(bar)) | ftxui::hcenter,
+            pane(m_theme, 3, "Actions", m_inBar, ftxui::hbox(std::move(bar)) | ftxui::hcenter),
         });
-        auto footer = hints(m_inBar ? Hints{ { "Left/Right", "choose" }, { "Enter", "select" }, { "q", "abort" } }
+        auto footer = hints(m_inBar ? Hints{
+                                          { "Up/Down", "move" },
+                                          { "Enter", "select" },
+                                          { "Left/Right/1-3", "pane" },
+                                          { "q", "abort" },
+                                      }
                                     : Hints{
                                           { "Up/Down", "move" },
-                                          { "Tab", "pane" },
                                           { "Space", "toggle" },
-                                          { "b", "buttons" },
+                                          { "Left/Right/1-3", "pane" },
                                           { "q", "abort" },
                                       });
         return page(m_theme, m_options.title, Step::Review, std::move(body), std::move(footer));
@@ -143,9 +150,11 @@ public:
             call(m_options.abort);
             return true;
         }
-        if (event == ftxui::Event::Character('b')) {
-            m_inBar = true;
-            return true;
+        for (int pane = 0; pane < k_panes; pane++) {
+            if (event == ftxui::Event::Character(static_cast<char>('1' + pane))) {
+                focus(pane);
+                return true;
+            }
         }
         return m_inBar ? barEvent(event) : paneEvent(event);
     }
@@ -240,7 +249,7 @@ private:
         if (pane == Pane::Decisions)
             return decisionRows();
         const qsizetype width = ftxui::Terminal::Size().dimx - 2;
-        return changeRows(decisionRows().isEmpty() ? width : width - decisionsWidth() - 1);
+        return changeRows(decisionRows().isEmpty() ? width : width - decisionsWidth() - 2);
     }
 
     [[nodiscard]] QList<Row> changeRows(qsizetype width) const {
@@ -293,7 +302,7 @@ private:
         ftxui::Elements body;
         for (qsizetype i = 0; i < list.size(); i++) {
             const auto& row = list.at(i);
-            auto line = cursorRow(m_theme, i == current && !m_inBar && pane == m_pane,
+            auto line = cursorRow(m_theme, i == current && active(pane),
                 ftxui::hbox({
                     ftxui::text(row.gutter.toStdString()) | row.gutterStyle,
                     ftxui::text(row.text.toStdString()) | row.style,
@@ -305,9 +314,28 @@ private:
         return ftxui::vbox(std::move(body)) | scrollable(m_theme);
     }
 
-    void show(Pane pane) {
-        if (!rows(pane).isEmpty())
-            m_pane = pane;
+    [[nodiscard]] bool active(Pane pane) const { return !m_inBar && pane == m_pane; }
+
+    bool focus(int number) {
+        if (number == k_barNumber) {
+            m_inBar = true;
+            return true;
+        }
+        const auto pane = number == 0 ? Pane::Changes : Pane::Decisions;
+        if (rows(pane).isEmpty())
+            return false;
+        m_pane = pane;
+        m_inBar = false;
+        return true;
+    }
+
+    // moves to the nearest pane in that direction that can take focus, wrapping
+    void step(int delta) {
+        const auto current = m_inBar ? k_barNumber : static_cast<int>(m_pane);
+        for (int i = 1; i < k_panes; i++) {
+            if (focus((current + delta * i + k_panes) % k_panes))
+                return;
+        }
     }
 
     bool paneEvent(const ftxui::Event& event) {
@@ -315,16 +343,14 @@ private:
         auto& current = cursor(m_pane);
         settle(list, current);
         if (event == ftxui::Event::Tab) {
-            show(m_pane == Pane::Changes ? Pane::Decisions : Pane::Changes);
+            focus(m_pane == Pane::Changes ? 1 : 0);
         } else if (event == ftxui::Event::ArrowLeft) {
-            show(Pane::Changes);
+            step(-1);
         } else if (event == ftxui::Event::ArrowRight) {
-            show(Pane::Decisions);
+            step(1);
         } else if (event == ftxui::Event::ArrowDown) {
             if (const auto below = nextSelectable(list, current, 1); below >= 0)
                 current = below;
-            else
-                m_inBar = true;
         } else if (event == ftxui::Event::ArrowUp) {
             if (const auto above = nextSelectable(list, current, -1); above >= 0)
                 current = above;
@@ -338,17 +364,19 @@ private:
     }
 
     bool barEvent(const ftxui::Event& event) {
-        if (event == ftxui::Event::ArrowUp) {
-            m_inBar = rows(m_pane).isEmpty();
-        } else if (event == ftxui::Event::ArrowLeft) {
-            m_bar = std::max(qsizetype{ 0 }, m_bar - 1);
+        if (event == ftxui::Event::ArrowLeft) {
+            step(-1);
         } else if (event == ftxui::Event::ArrowRight) {
+            step(1);
+        } else if (event == ftxui::Event::ArrowUp) {
+            m_bar = std::max(qsizetype{ 0 }, m_bar - 1);
+        } else if (event == ftxui::Event::ArrowDown) {
             m_bar = std::min(qsizetype{ 2 }, m_bar + 1);
         } else if (event == ftxui::Event::Return) {
             const std::array actions = { m_options.confirm, m_options.changeComponents, m_options.abort };
             call(actions.at(static_cast<size_t>(m_bar)));
         } else {
-            return event == ftxui::Event::ArrowDown;
+            return false;
         }
         return true;
     }
