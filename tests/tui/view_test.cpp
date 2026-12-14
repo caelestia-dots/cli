@@ -119,6 +119,7 @@ private slots:
         press(view, Event::Return);
         QVERIFY(shows(view, u"(*) paru"_s));
         QVERIFY(shows(view, u"( ) yay"_s));
+        QVERIFY(!shows(view, u"picked"_s));
 
         press(view, Event::Escape);
         press(view, Event::ArrowDown);
@@ -156,11 +157,14 @@ name = "b"
 
         auto lines = render(view);
         QVERIFY(!shows(view, u"Pick"_s));
-        QCOMPARE(lines.at(1).mid(26, 6), u" [ ] a"_s);
+        QVERIFY(lines.at(1).contains(u" 0/1 │"_s));
+        QVERIFY(lines.at(1).endsWith(u" 0 picked │"_s));
+        QCOMPARE(lines.at(2).mid(26, 6), u" [ ] a"_s);
 
         press(view, Event::ArrowDown);
         lines = render(view);
         QVERIFY(lines.at(1).contains(u"│ Pick 1 to 2"_s));
+        QVERIFY(lines.at(1).endsWith(u" 0 of 1 picked, pick 1 more │"_s));
         QVERIFY(lines.at(2).contains(u"[ ] b"_s));
         QVERIFY(lines.at(2).startsWith(u"│>A very long group"_s));
         QVERIFY(lines.at(2).contains(u" 0/1 │"_s));
@@ -226,6 +230,60 @@ name = "zen"
         press(view, Event::ArrowLeft);
     }
 
+    void configureSkipsUnpickedWhenGroupIsFull() {
+        const auto manifest = caelestia::dots::parseManifest(QString::fromUtf8(R"(
+version = 1
+
+[[groups]]
+name = "extras"
+max = 2
+[[groups.members]]
+name = "a"
+[[groups.members]]
+name = "b"
+[[groups.members]]
+name = "c"
+)"));
+        Config config;
+        config.groups[u"extras"_s] = { u"b"_s, u"c"_s };
+        ConfigureModel model(manifest, config);
+        const auto view = configureView(model, m_theme, {});
+
+        press(view, Event::Return);
+        QVERIFY(shows(view, u">[x] b"_s));
+        QVERIFY(shows(view, u"2 of 2 picked, full"_s));
+        press(view, Event::ArrowUp);
+        QVERIFY(shows(view, u">[x] b"_s));
+        press(view, Event::ArrowDown, 2);
+        QVERIFY(shows(view, u">[x] c"_s));
+
+        press(view, Event::Character(' '));
+        QVERIFY(shows(view, u"1 of 2 picked "_s));
+        press(view, Event::ArrowUp, 2);
+        press(view, Event::Character(' '));
+        QVERIFY(model.picked(u"extras"_s, u"a"_s));
+        QVERIFY(!model.picked(u"extras"_s, u"c"_s));
+        press(view, Event::ArrowDown, 2);
+        QVERIFY(shows(view, u">[x] b"_s));
+    }
+
+    void configureAbortsFromPane() {
+        ConfigureModel model(m_manifest, initial());
+        int aborts = 0;
+        const auto view = configureView(model, m_theme,
+            {
+                .abort =
+                    [&] {
+                        aborts++;
+                    },
+            });
+
+        press(view, Event::Return);
+        QVERIFY(shows(view, u"q abort"_s));
+        press(view, Event::Character('q'));
+        QCOMPARE(aborts, 1);
+    }
+
     void configureShortcutSelectsReview() {
         ConfigureModel model(m_manifest, initial());
         int reviews = 0;
@@ -272,6 +330,9 @@ name = "zen"
         QCOMPARE(reviews, 0);
         const auto problems = model.problems();
         QVERIFY(shows(view, problems.first()));
+        QVERIFY(shows(view, u"Cannot review yet"_s));
+        press(view, Event::Escape);
+        QVERIFY(!shows(view, u"Cannot review yet"_s));
 
         press(view, Event::ArrowUp);
         press(view, Event::Return);

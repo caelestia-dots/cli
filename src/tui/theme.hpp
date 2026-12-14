@@ -1,6 +1,7 @@
 #pragma once
 
 #include <qstring.h>
+#include <qstringlist.h>
 #include <qstringview.h>
 #include <qtypes.h>
 
@@ -42,6 +43,9 @@ void applyTheme(const Theme& theme);
 [[nodiscard]] ftxui::Element separator(const Theme& theme);
 [[nodiscard]] ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content);
 [[nodiscard]] ftxui::Element hints(const Hints& entries);
+// centred box to stack over a view with dbox
+[[nodiscard]] ftxui::Element popup(
+    const Theme& theme, const std::string& title, const QStringList& lines, const Hints& keys);
 [[nodiscard]] ftxui::Element page(
     const Theme& theme, const QString& title, Step step, ftxui::Element body, ftxui::Element footer);
 

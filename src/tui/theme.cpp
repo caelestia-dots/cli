@@ -71,6 +71,18 @@ ftxui::Element hints(const Hints& entries) {
     return ftxui::hbox(std::move(out));
 }
 
+ftxui::Element popup(const Theme& theme, const std::string& title, const QStringList& lines, const Hints& keys) {
+    const auto warning = ftxui::Color(ftxui::Color::Yellow);
+    ftxui::Elements rows{ ftxui::text(" " + title + " ") | ftxui::bold | ftxui::color(warning) };
+    for (const auto& line : lines)
+        rows.push_back(ftxui::text(" " + line.toStdString() + " "));
+    rows.push_back(ftxui::text(""));
+    rows.push_back(hints(keys));
+    // the blank margin keeps the box from merging with lines underneath
+    return ftxui::vbox(std::move(rows)) | ftxui::borderStyled(theme.border, warning) | ftxui::borderEmpty |
+           ftxui::clear_under | ftxui::center;
+}
+
 ftxui::Element page(const Theme& theme, const QString& title, Step step, ftxui::Element body, ftxui::Element footer) {
     const auto stepLabel = [&](const char* label, Step labelled) {
         const auto element = ftxui::text(label);

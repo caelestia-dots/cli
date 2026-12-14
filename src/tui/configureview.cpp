@@ -1,5 +1,7 @@
 #include "tui/configureview.hpp"
 
+#include <qstringlist.h>
+
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
 
@@ -25,23 +27,34 @@ public:
 
     ftxui::Element render() {
         const auto problems = m_model.problems();
-        auto footer =
-            problems.isEmpty()
-                ? hints(
-                      m_inPane
-                          ? Hints{ { "Up/Down", "move" }, { "Space", "toggle" }, { "Esc", "back" }, { "r", "review" } }
-                          : Hints{ { "Up/Down", "move" }, { "Enter", "open" }, { "r", "review" }, { "q", "abort" } })
-                : ftxui::text(" " + problems.join(u"; "_s).toStdString()) | ftxui::color(ftxui::Color::Red);
+        auto footer = problems.isEmpty()
+                          ? hints(keys())
+                          : ftxui::text(" " + problems.join(u"; "_s).toStdString()) | ftxui::color(ftxui::Color::Red);
 
         auto body = ftxui::hbox({
             renderMenu() | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, k_menuWidth),
             separator(m_theme),
             renderPane() | ftxui::flex,
         });
-        return page(m_theme, m_options.title, Step::Configure, std::move(body), std::move(footer));
+        auto view = page(m_theme, m_options.title, Step::Configure, std::move(body), std::move(footer));
+        if (m_problems.isEmpty())
+            return view;
+        return ftxui::dbox({
+            std::move(view),
+            popup(m_theme, "Cannot review yet", m_problems, { { "Enter", "dismiss" } }),
+        });
     }
 
     bool onEvent(const ftxui::Event& event) {
+        if (!m_problems.isEmpty()) {
+            if (event == ftxui::Event::Return || event == ftxui::Event::Escape || event == ftxui::Event::Character(' '))
+                m_problems.clear();
+            return true;
+        }
+        if (event == ftxui::Event::Character('q')) {
+            call(m_options.abort);
+            return true;
+        }
         if (event == ftxui::Event::Character('r')) {
             m_inPane = false;
             m_menu = groupCount();
@@ -57,6 +70,24 @@ private:
     bool m_inPane = false;
     qsizetype m_menu = 0;
     qsizetype m_member = 0;
+    QStringList m_problems;
+
+    [[nodiscard]] Hints keys() const {
+        if (m_inPane)
+            return {
+                { "Up/Down", "move" },
+                { "Space", "toggle" },
+                { "Esc", "back" },
+                { "r", "review" },
+                { "q", "abort" },
+            };
+        return {
+            { "Up/Down", "move" },
+            { "Enter", "open" },
+            { "r", "review" },
+            { "q", "abort" },
+        };
+    }
 
     [[nodiscard]] qsizetype groupCount() const { return m_model.groups().size(); }
 
@@ -66,10 +97,51 @@ private:
         return m_menu < groupCount() ? &m_model.groups().at(m_menu) : nullptr;
     }
 
+    [[nodiscard]] qsizetype picks(const dots::Group& group) const {
+        return m_model.config().groups.value(group.name).size();
+    }
+
+    // most picks the group can hold
+    [[nodiscard]] static qsizetype capacity(const dots::Group& group) {
+        const auto members = group.members.size();
+        return group.max > 0 ? std::min<qsizetype>(group.max, members) : members;
+    }
+
+    [[nodiscard]] bool full(const dots::Group& group) const {
+        return !ConfigureModel::single(group) && group.max > 0 && picks(group) >= group.max;
+    }
+
+    [[nodiscard]] ftxui::Element progress(const dots::Group& group) const {
+        if (ConfigureModel::single(group))
+            return ftxui::emptyElement();
+
+        const auto count = picks(group);
+        auto label = group.max > 0 ? u"%1 of %2 picked"_s.arg(count).arg(capacity(group)) : u"%1 picked"_s.arg(count);
+        ftxui::Decorator style = ftxui::dim;
+        if (count < group.min) {
+            label += u", pick %1 more"_s.arg(group.min - count);
+            style = ftxui::color(ftxui::Color::Red);
+        } else if (full(group)) {
+            label += u", full"_s;
+            style = ftxui::color(ftxui::Color::Yellow);
+        }
+        return ftxui::text(label.toStdString() + " ") | style;
+    }
+
+    // unpicked members of a full group are skipped; returns from when none is left
+    [[nodiscard]] qsizetype nextMember(const dots::Group& group, qsizetype from, qsizetype delta) const {
+        const auto maxed = full(group);
+        for (auto i = from + delta; i >= 0 && i < group.members.size(); i += delta) {
+            if (!maxed || m_model.picked(group.name, group.members.at(i).name))
+                return i;
+        }
+        return from;
+    }
+
     [[nodiscard]] ftxui::Element status(const dots::Group& group) const {
-        const auto count = m_model.config().groups.value(group.name).size();
+        const auto count = picks(group);
         const auto valid = count >= group.min && (group.max == 0 || count <= group.max);
-        auto counter = ftxui::text(u"%1/%2"_s.arg(count).arg(group.members.size()).toStdString()) |
+        auto counter = ftxui::text(u"%1/%2"_s.arg(count).arg(capacity(group)).toStdString()) |
                        (valid ? ftxui::Decorator(ftxui::dim) : ftxui::color(ftxui::Color::Red));
 
         const auto fresh = std::ranges::any_of(group.members, [&](const dots::Component& member) {
@@ -118,9 +190,15 @@ private:
             return ftxui::emptyElement();
 
         ftxui::Elements rows;
-        if (const auto limits = ConfigureModel::limits(*group); !limits.isEmpty())
-            rows.push_back(ftxui::text(" " + limits.toStdString()) | ftxui::dim);
+        const auto limits = ConfigureModel::limits(*group);
         const auto single = ConfigureModel::single(*group);
+        if (!limits.isEmpty() || !single)
+            rows.push_back(ftxui::hbox({
+                ftxui::text(" " + limits.toStdString()) | ftxui::dim,
+                ftxui::filler(),
+                progress(*group),
+            }));
+        const auto maxed = full(*group);
         for (qsizetype i = 0; i < group->members.size(); i++) {
             const auto& name = group->members.at(i).name;
             const auto on = m_model.picked(group->name, name);
@@ -130,7 +208,10 @@ private:
             };
             if (m_model.isNew(group->name, name))
                 parts.push_back(ftxui::text(" (new)") | ftxui::color(ftxui::Color::Yellow));
-            rows.push_back(cursorRow(m_theme, m_inPane && i == m_member, ftxui::hbox(std::move(parts))));
+            auto line = ftxui::hbox(std::move(parts));
+            if (maxed && !on)
+                line = line | ftxui::dim;
+            rows.push_back(cursorRow(m_theme, m_inPane && i == m_member, std::move(line)));
         }
         return ftxui::vbox(std::move(rows));
     }
@@ -145,24 +226,24 @@ private:
         if (group == nullptr || group->members.isEmpty())
             return;
         m_inPane = true;
-        m_member = 0;
+        m_member = std::max(qsizetype{ 0 }, nextMember(*group, -1, 1));
     }
 
     void activateMenu() {
         if (m_menu < groupCount()) {
             openPane();
         } else if (m_menu == groupCount()) {
-            if (m_model.problems().isEmpty())
+            if (const auto problems = m_model.problems(); problems.isEmpty())
                 call(m_options.review);
+            else
+                m_problems = problems;
         } else {
             call(m_options.abort);
         }
     }
 
     bool menuEvent(const ftxui::Event& event) {
-        if (event == ftxui::Event::Character('q')) {
-            call(m_options.abort);
-        } else if (event == ftxui::Event::ArrowDown) {
+        if (event == ftxui::Event::ArrowDown) {
             m_menu = std::min(m_menu + 1, menuCount() - 1);
         } else if (event == ftxui::Event::ArrowUp) {
             m_menu = std::max(qsizetype{ 0 }, m_menu - 1);
@@ -181,9 +262,9 @@ private:
         if (event == ftxui::Event::Escape || event == ftxui::Event::ArrowLeft) {
             m_inPane = false;
         } else if (event == ftxui::Event::ArrowDown) {
-            m_member = std::min(m_member + 1, group->members.size() - 1);
+            m_member = nextMember(*group, m_member, 1);
         } else if (event == ftxui::Event::ArrowUp) {
-            m_member = std::max(qsizetype{ 0 }, m_member - 1);
+            m_member = nextMember(*group, m_member, -1);
         } else if (event == ftxui::Event::Character(' ') || event == ftxui::Event::Return) {
             m_model.toggle(group->name, group->members.at(m_member).name);
         } else {
