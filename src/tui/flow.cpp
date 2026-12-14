@@ -18,6 +18,7 @@
 #include "tui/configureview.hpp"
 #include "tui/reviewmodel.hpp"
 #include "tui/reviewview.hpp"
+#include "tui/splash.hpp"
 #include "tui/theme.hpp"
 
 using Qt::StringLiterals::operator""_s;
@@ -35,7 +36,8 @@ public:
         : m_options(options)
         , m_theme(std::move(theme))
         , m_app(app)
-        , m_configure(*options.manifest, options.config, options.newMembers) {
+        , m_configure(*options.manifest, options.config, options.newMembers)
+        , m_inSplash(options.splash) {
         m_configureView = configureView(m_configure, m_theme,
             {
                 .title = m_options.title,
@@ -48,14 +50,28 @@ public:
                         abort();
                     },
             });
+        if (m_options.splash)
+            m_splashView = splashView(m_theme, {
+                                                   .begin =
+                                                       [this] {
+                                                           m_inSplash = false;
+                                                           m_splashView->Detach();
+                                                       },
+                                                   .quit =
+                                                       [this] {
+                                                           m_app.Exit();
+                                                       },
+                                               });
         if (m_options.start == FlowOptions::Start::Review)
             enterReview();
     }
 
     ftxui::Component root() {
-        return ftxui::CatchEvent(ftxui::Renderer([this] {
+        const auto render = [this] {
             if (tooSmall())
                 return tooSmallNotice();
+            if (m_inSplash)
+                return m_splashView->Render();
             auto view = current()->Render();
             if (!m_confirmingAbort)
                 return view;
@@ -64,10 +80,13 @@ public:
                 popup(m_theme, "Quit without applying?", { u"Your changes will be lost."_s },
                     { { "Enter", "quit" }, { "Esc", "stay" } }),
             });
-        }),
+        };
+        return ftxui::CatchEvent(m_splashView ? ftxui::Renderer(m_splashView, render) : ftxui::Renderer(render),
             [this](const ftxui::Event& event) {
                 if (tooSmall())
                     return true;
+                if (m_inSplash)
+                    return m_splashView->OnEvent(event);
                 if (!m_confirmingAbort)
                     return current()->OnEvent(event);
                 if (event == ftxui::Event::Character('y') || event == ftxui::Event::Return)
@@ -93,6 +112,8 @@ private:
     std::optional<ReviewModel> m_review;
     ftxui::Component m_configureView;
     ftxui::Component m_reviewView;
+    ftxui::Component m_splashView;
+    bool m_inSplash;
     bool m_inReview = false;
     bool m_confirmed = false;
     bool m_confirmingAbort = false;
