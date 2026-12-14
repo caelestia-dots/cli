@@ -91,7 +91,7 @@ private slots:
         const auto screen = draw(80, 24);
         QVERIFY(!has(screen, k_prompt));
         QVERIFY(!has(screen, k_lastRow));
-        QVERIFY(!has(screen, "_"));
+        QVERIFY(!has(screen, "|"));
     }
 
     void settles() {
@@ -99,6 +99,7 @@ private slots:
         const auto screen = draw(80, 24);
         QVERIFY(has(screen, "Press any key to begin"));
         QVERIFY(has(screen, k_lastRow));
+        QVERIFY(!has(screen, "|"));
     }
 
     void gapAboveWordmark() {
@@ -116,9 +117,16 @@ private slots:
     void typesLetters() {
         advance(2160);
         const auto screen = draw(80, 24);
-        QVERIFY(has(screen, "/ /____"));
+        QVERIFY(has(screen, "/ /___"));
         QVERIFY(has(screen, R"(\____/)"));
         QVERIFY(!has(screen, k_lastRow));
+        QVERIFY(!has(screen, "|"));
+        const auto lines = drawRows(80, 24);
+        const auto bottom = std::ranges::find_if(lines, [](const std::string& line) {
+            return has(line, R"(\____/)");
+        });
+        QVERIFY(bottom != lines.end());
+        QVERIFY(bottom->substr(0, bottom->find_last_not_of(' ') + 1).ends_with(R"(\____/)"));
     }
 
     void settledFiresOnce() {

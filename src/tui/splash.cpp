@@ -49,7 +49,6 @@ constexpr std::array<std::array<int, k_wordmarkRows>, k_wordmarkLetters> k_revea
         { 37, 38, 37, 36, 35 },
     },
 };
-constexpr int k_cursorRow = 3;
 constexpr std::string_view k_promptText = "Press any key to begin";
 constexpr int k_fullLogoRows = 16;
 constexpr int k_fullLayoutMinRows = 20;
@@ -148,10 +147,6 @@ private:
             const auto shown = letters == k_wordmarkLetters ? static_cast<int>(text.size()) : revealed(letters, row);
             for (int col = 0; col < shown; col++)
                 drawAccent(screen, left + col, layout.wordmarkTop() + row, text.substr(static_cast<size_t>(col), 1));
-        }
-        if (letters > 0 && letters < k_wordmarkLetters) {
-            const auto cursor = m_theme.ascii ? std::string("_") : m_theme.cursor;
-            drawAccent(screen, left + revealed(letters, k_cursorRow), layout.wordmarkTop() + k_cursorRow, cursor);
         }
     }
 
