@@ -1,5 +1,6 @@
 add_library(caelestia-install STATIC
-    install.cpp
-    install.hpp
+    installnode.cpp
+    installimpl.cpp
 )
-target_link_libraries(caelestia-install PUBLIC caelestia-parser)
+add_include(caelestia-install)
+target_link_libraries(caelestia-install PUBLIC caelestia-parser PRIVATE caelestia-common caelestia-tui caelestia::caelestia)
