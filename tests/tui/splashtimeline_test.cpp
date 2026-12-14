@@ -3,9 +3,12 @@
 #include "tui/splashtimeline.hpp"
 
 using namespace std::chrono_literals;
+using caelestia::cli::tui::k_exitDuration;
+using caelestia::cli::tui::logoExitState;
 using caelestia::cli::tui::logoStateAt;
 using caelestia::cli::tui::Prompt;
 using caelestia::cli::tui::promptAt;
+using caelestia::cli::tui::wordmarkExitLetters;
 using caelestia::cli::tui::wordmarkLettersAt;
 
 namespace {
@@ -92,6 +95,54 @@ private slots:
         QCOMPARE(promptAt(2700ms), Prompt::Dim);
         QCOMPARE(promptAt(3700ms), Prompt::Bright);
         QCOMPARE(promptAt(4700ms), Prompt::Dim);
+    }
+
+    void exitStartsFromCurrentState() {
+        const auto from = logoStateAt(7500ms);
+        const auto state = logoExitState(from, 0ms);
+        QCOMPARE_NEAR(state.rotation, from.rotation);
+        QCOMPARE_NEAR(state.scale, from.scale);
+        QCOMPARE_NEAR(state.opacity, from.opacity);
+        QCOMPARE_NEAR(state.blur, from.blur);
+        for (std::size_t i = 0; i < from.stars.size(); i++) {
+            QCOMPARE_NEAR(state.stars[i].opacity, from.stars[i].opacity);
+            QCOMPARE_NEAR(state.stars[i].scale, from.stars[i].scale);
+            QCOMPARE_NEAR(state.stars[i].yOffset, from.stars[i].yOffset);
+        }
+    }
+
+    void exitStartsImmediately() {
+        const auto from = logoStateAt(3000ms);
+        const auto state = logoExitState(from, 16ms);
+        QVERIFY(state.scale < from.scale);
+        QVERIFY(state.rotation < from.rotation);
+        for (std::size_t i = 0; i < from.stars.size(); i++)
+            QVERIFY(state.stars[i].scale < from.stars[i].scale);
+    }
+
+    void exitStarsLeaveFirst() {
+        const auto state = logoExitState(logoStateAt(3000ms), 160ms);
+        for (const auto& star : state.stars) {
+            QCOMPARE_NEAR(star.opacity, 0.0);
+            QCOMPARE_NEAR(star.scale, 0.0);
+        }
+        QVERIFY(state.scale > 0);
+        QVERIFY(state.opacity > 0);
+    }
+
+    void exitCollapsesLogo() {
+        const auto state = logoExitState(logoStateAt(3000ms), k_exitDuration);
+        QCOMPARE_NEAR(state.rotation, 360.0);
+        QCOMPARE_NEAR(state.scale, 0.0);
+        QCOMPARE_NEAR(state.opacity, 0.0);
+        QCOMPARE_NEAR(state.blur, 1.0);
+    }
+
+    void exitUntypesWordmark() {
+        QCOMPARE(wordmarkExitLetters(9, 0ms), 9);
+        QCOMPARE(wordmarkExitLetters(9, 20ms), 8);
+        QCOMPARE(wordmarkExitLetters(9, 180ms), 0);
+        QCOMPARE(wordmarkExitLetters(3, 400ms), 0);
     }
 };
 

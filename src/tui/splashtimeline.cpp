@@ -18,6 +18,11 @@ constexpr int k_promptPeriodMs = 1000;
 constexpr int k_idleStartMs = 2500;
 constexpr int k_idleStepMs = 500;
 constexpr int k_starStartMs[] = { 1100, 1250, 1400 };
+constexpr int k_exitLetterMs = 20;
+constexpr int k_exitStarMs = 160;
+constexpr int k_exitLogoMs = static_cast<int>(k_exitDuration.count());
+constexpr int k_exitFadeMs = 150;
+constexpr double k_exitSpin = 360;
 
 struct Segment {
     int durationMs;
@@ -130,6 +135,27 @@ Prompt promptAt(Millis elapsed) {
     if (ms < k_promptStartMs)
         return Prompt::Hidden;
     return (ms - k_promptStartMs) / k_promptPeriodMs % 2 == 0 ? Prompt::Dim : Prompt::Bright;
+}
+
+LogoState logoExitState(const LogoState& from, Millis sinceExit) {
+    const int ms = static_cast<int>(sinceExit.count());
+    LogoState state = from;
+    state.rotation =
+        evaluate({ { .durationMs = k_exitLogoMs, .target = from.rotation - k_exitSpin, .easing = outCubic } },
+            from.rotation, ms);
+    state.scale = evaluate({ { .durationMs = k_exitLogoMs, .target = 0, .easing = outCubic } }, from.scale, ms);
+    state.opacity = evaluate({ { .durationMs = k_exitFadeMs, .target = 0, .easing = inOutQuad } }, from.opacity,
+        ms - (k_exitLogoMs - k_exitFadeMs));
+    state.blur = evaluate({ { .durationMs = k_exitLogoMs, .target = 1, .easing = outCubic } }, from.blur, ms);
+    for (auto& star : state.stars) {
+        star.opacity = evaluate({ { .durationMs = k_exitStarMs, .target = 0, .easing = inOutQuad } }, star.opacity, ms);
+        star.scale = evaluate({ { .durationMs = k_exitStarMs, .target = 0, .easing = outQuad } }, star.scale, ms);
+    }
+    return state;
+}
+
+int wordmarkExitLetters(int from, Millis sinceExit) {
+    return std::max(0, from - static_cast<int>(sinceExit.count()) / k_exitLetterMs);
 }
 
 } // namespace caelestia::cli::tui

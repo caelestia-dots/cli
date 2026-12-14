@@ -10,6 +10,7 @@
 #include <array>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -80,11 +81,17 @@ struct Layout {
     return { .logoRows = logoRows, .wordmark = wordmark, .top = std::max(0, (rows - block) / 2) };
 }
 
+struct SplashFrame {
+    LogoState logo;
+    int letters;
+    Prompt prompt;
+};
+
 class SplashCanvas : public ftxui::Node {
 public:
-    SplashCanvas(const Theme& theme, Millis elapsed)
+    SplashCanvas(const Theme& theme, const SplashFrame& frame)
         : m_theme(theme)
-        , m_elapsed(elapsed) {}
+        , m_frame(frame) {}
 
     void ComputeRequirement() override {
         requirement_.flex_grow_x = 1;
@@ -105,7 +112,7 @@ public:
 
 private:
     const Theme& m_theme;
-    Millis m_elapsed;
+    SplashFrame m_frame;
 
     [[nodiscard]] ftxui::Cell* pixel(ftxui::Screen& screen, int col, int row) const {
         const auto x = box_.x_min + col;
@@ -124,7 +131,7 @@ private:
             .centreRow = layout.top + layout.logoRows / 2.0,
             .pitch = std::max(k_logoRestPitch, k_logoHeight / (2.0 * layout.logoRows)),
         };
-        const auto frame = rasterise(logoStateAt(m_elapsed), viewport);
+        const auto frame = rasterise(m_frame.logo, viewport);
         for (int row = 0; row < rows; row++) {
             for (int col = 0; col < cols; col++) {
                 const auto& cell = frame.at(col, row);
@@ -141,7 +148,7 @@ private:
     }
 
     void drawWordmark(ftxui::Screen& screen, int cols, const Layout& layout) const {
-        const auto letters = wordmarkLettersAt(m_elapsed);
+        const auto letters = m_frame.letters;
         const auto left = (cols - k_wordmarkWidth) / 2;
         for (int row = 0; row < k_wordmarkRows; row++) {
             const auto text = k_wordmark.at(static_cast<size_t>(row));
@@ -159,7 +166,7 @@ private:
     }
 
     void drawPrompt(ftxui::Screen& screen, int cols, const Layout& layout) const {
-        const auto prompt = promptAt(m_elapsed);
+        const auto prompt = m_frame.prompt;
         if (prompt == Prompt::Hidden)
             return;
         const auto left = (cols - static_cast<int>(k_promptText.size())) / 2;
@@ -180,7 +187,13 @@ public:
 
     void OnAnimation(ftxui::animation::Params& params) override {
         m_elapsed += std::chrono::duration<double>(params.duration());
-        if (!m_settled && std::chrono::round<Millis>(m_elapsed) >= k_promptStart) {
+        if (m_exitStart) {
+            // the first frame after the keypress also spans the idle time before it
+            if (!std::exchange(m_exitTimed, true))
+                m_exitStart = m_elapsed;
+            if (std::chrono::round<Millis>(m_elapsed - *m_exitStart) >= k_exitDuration)
+                finish();
+        } else if (!m_settled && std::chrono::round<Millis>(m_elapsed) >= k_promptStart) {
             m_settled = true;
             if (m_actions.settled)
                 m_actions.settled();
@@ -190,7 +203,7 @@ public:
 
     ftxui::Element OnRender() override {
         ftxui::animation::RequestAnimationFrame();
-        return std::make_shared<SplashCanvas>(m_theme, std::chrono::duration_cast<Millis>(m_elapsed));
+        return std::make_shared<SplashCanvas>(m_theme, frame());
     }
 
     bool OnEvent(ftxui::Event event) override {
@@ -198,7 +211,10 @@ public:
         case IntroInput::Pass:
             return false;
         case IntroInput::Begin:
-            m_actions.begin();
+            if (m_exitStart)
+                finish();
+            else
+                startExit();
             break;
         case IntroInput::Quit:
             m_actions.quit();
@@ -210,10 +226,44 @@ public:
     }
 
 private:
+    using Seconds = std::chrono::duration<double>;
+
     Theme m_theme;
     SplashActions m_actions;
     bool m_settled = false;
-    std::chrono::duration<double> m_elapsed{ 0 };
+    bool m_exitTimed = false;
+    bool m_finished = false;
+    Seconds m_elapsed{ 0 };
+    std::optional<Seconds> m_exitStart;
+
+    [[nodiscard]] SplashFrame frame() const {
+        const auto shown = std::chrono::duration_cast<Millis>(m_exitStart.value_or(m_elapsed));
+        const SplashFrame entered{
+            .logo = logoStateAt(shown),
+            .letters = wordmarkLettersAt(shown),
+            .prompt = promptAt(shown),
+        };
+        if (!m_exitStart)
+            return entered;
+        const auto sinceExit = std::chrono::duration_cast<Millis>(m_elapsed - *m_exitStart);
+        return {
+            .logo = logoExitState(entered.logo, sinceExit),
+            .letters = wordmarkExitLetters(entered.letters, sinceExit),
+            .prompt = Prompt::Hidden,
+        };
+    }
+
+    void startExit() {
+        m_exitStart = m_elapsed;
+        if (m_actions.exiting)
+            m_actions.exiting();
+    }
+
+    void finish() {
+        if (std::exchange(m_finished, true))
+            return;
+        m_actions.begin();
+    }
 };
 
 } // namespace
