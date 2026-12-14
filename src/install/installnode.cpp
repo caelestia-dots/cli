@@ -1,23 +1,8 @@
 #include "install.hpp"
 
-#include <optional>
-
-#include "parser/node.hpp"
-
 namespace caelestia::cli::install {
 
 using Qt::StringLiterals::operator""_s;
-
-namespace {
-
-struct Args {
-    std::optional<QString> aurHelper;
-    std::optional<QString> enableComponents;
-    std::optional<QString> disableComponents;
-    bool noConfirm = false;
-};
-
-} // namespace
 
 parser::NodePtr parserNode() {
     return parser::leaf<Args>({
@@ -31,7 +16,7 @@ parser::NodePtr parserNode() {
                 u"comma-separated list of components to disable"_s),
             parser::flag(&Args::noConfirm, {}, u"noconfirm"_s, u"use defaults for all prompts"_s),
         },
-        .run = [](const Args&, const parser::Context& context) { return parser::notImplemented(context); },
+        .run = install,
     });
 }
 
