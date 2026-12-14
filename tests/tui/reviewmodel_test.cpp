@@ -100,10 +100,10 @@ private slots:
         QStringList titles;
         for (const auto& section : sections)
             titles << section.title;
-        QCOMPARE(titles, (QStringList{ u"Components (1)"_s, u"System upgrades (1)"_s, u"Dots changes (1)"_s,
-                             u"Packages to install (2)"_s, u"Packages to remove (2)"_s, u"Files to place (1)"_s,
-                             u"Conflicts (written as .new) (1)"_s, u"Files to delete (1)"_s, u"Warnings (1)"_s }));
-        QCOMPARE(sections.at(1).lines, (QStringList{ u"bash 1 -> 2"_s }));
+        QCOMPARE(titles, (QStringList{ u"Components (1)"_s, u"Dots changes (1)"_s, u"Packages to install (2)"_s,
+                             u"Packages to remove (2)"_s, u"Files to place (1)"_s, u"Conflicts (written as .new) (1)"_s,
+                             u"Files to delete (1)"_s, u"System upgrades (1)"_s, u"Warnings (1)"_s }));
+        QCOMPARE(sections.at(7).lines, (QStringList{ u"bash 1 -> 2"_s }));
 
         const auto text = model.text();
         QCOMPARE(text.first(), u"Components (1)"_s);
