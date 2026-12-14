@@ -2,6 +2,8 @@ add_library(caelestia-tui STATIC
     configuremodel.cpp
     configureview.cpp
     flow.cpp
+    logodata.cpp
+    logoraster.cpp
     reviewmodel.cpp
     reviewview.cpp
     splashtimeline.cpp
