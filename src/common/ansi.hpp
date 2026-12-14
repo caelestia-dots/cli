@@ -13,18 +13,18 @@ namespace caelestia::cli::common::ansi {
 
 enum Code : quint16 {
     Reset = 0,
-    Bold = 1 << 0,
-    Dim = 1 << 1,
-    Italic = 1 << 2,
-    Underline = 1 << 3,
-    Black = 1 << 4,
-    Red = 1 << 5,
-    Green = 1 << 6,
-    Yellow = 1 << 7,
-    Blue = 1 << 8,
-    Magenta = 1 << 9,
-    Cyan = 1 << 10,
-    White = 1 << 11,
+    Bold = 1u << 0u,
+    Dim = 1u << 1u,
+    Italic = 1u << 2u,
+    Underline = 1u << 3u,
+    Black = 1u << 4u,
+    Red = 1u << 5u,
+    Green = 1u << 6u,
+    Yellow = 1u << 7u,
+    Blue = 1u << 8u,
+    Magenta = 1u << 9u,
+    Cyan = 1u << 10u,
+    White = 1u << 11u,
 };
 Q_DECLARE_FLAGS(Codes, Code)
 Q_DECLARE_OPERATORS_FOR_FLAGS(Codes)
