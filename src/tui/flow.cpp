@@ -6,6 +6,7 @@
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
 
+#include <cstdio>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -137,9 +138,17 @@ std::optional<FlowResult> runFlow(const FlowOptions& options) {
     applyTheme(theme);
 
     auto app = ftxui::App::FullscreenAlternateScreen();
-    app.TrackMouse(false);
     Flow flow(options, theme, app);
+    // OSC 22 sets the mouse pointer shape; the linux console has no pointer
+    const auto pointer = [&theme](const char* shape) {
+        if (theme.ascii)
+            return;
+        std::fputs(shape, stdout);
+        std::fflush(stdout);
+    };
+    pointer("\033]22;default\033\\");
     app.Loop(flow.root());
+    pointer("\033]22;\033\\");
     return flow.result();
 }
 

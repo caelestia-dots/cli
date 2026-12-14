@@ -7,8 +7,10 @@
 #include "tui/theme.hpp"
 
 using caelestia::cli::tui::cursorRow;
+using caelestia::cli::tui::nearestSelectable;
 using caelestia::cli::tui::page;
 using caelestia::cli::tui::pane;
+using caelestia::cli::tui::ScrollState;
 using caelestia::cli::tui::Step;
 using Qt::StringLiterals::operator""_s;
 using caelestia::cli::tui::applyTheme;
@@ -65,6 +67,22 @@ private slots:
         }
     }
 
+    void nearestSelectablePrefersBelowOnTie() {
+        const auto odd = [](qsizetype i) {
+            return i % 2 == 1;
+        };
+        QCOMPARE(nearestSelectable(3, 6, odd), 3);
+        QCOMPARE(nearestSelectable(2, 6, odd), 3);
+        QCOMPARE(nearestSelectable(0, 6, odd), 1);
+        QCOMPARE(nearestSelectable(9, 6, odd), 5);
+        QCOMPARE(nearestSelectable(-1, 6, odd), 1);
+        QCOMPARE(nearestSelectable(2, 6,
+                     [](qsizetype) {
+                         return false;
+                     }),
+            -1);
+    }
+
     void asciiThemeUsesConsoleGlyphsOnly() {
         const auto theme = themeFor(u"linux");
         applyTheme(theme);
@@ -72,7 +90,8 @@ private slots:
         ftxui::Elements lines;
         for (int i = 0; i < 40; i++)
             lines.push_back(ftxui::text("line " + std::to_string(i)));
-        const auto doc = ftxui::vbox(std::move(lines)) | scrollable(theme) | ftxui::borderStyled(theme.border);
+        ScrollState state;
+        const auto doc = ftxui::vbox(std::move(lines)) | scrollable(theme, state) | ftxui::borderStyled(theme.border);
 
         auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(80), ftxui::Dimension::Fixed(25));
         ftxui::Render(screen, doc);

@@ -31,6 +31,12 @@ struct Row {
     bool selectable = true;
 };
 
+qsizetype nearestRow(const QList<Row>& rows, qsizetype from) {
+    return nearestSelectable(from, rows.size(), [&rows](qsizetype i) {
+        return rows.at(i).selectable;
+    });
+}
+
 qsizetype nextSelectable(const QList<Row>& rows, qsizetype from, qsizetype delta) {
     for (auto i = from + delta; i >= 0 && i < rows.size(); i += delta) {
         if (rows.at(i).selectable)
@@ -122,7 +128,8 @@ public:
         else
             side.push_back(
                 pane(m_theme, 2, "Decisions", active(Pane::Decisions), renderPane(Pane::Decisions)) | ftxui::flex);
-        side.push_back(pane(m_theme, 3, "Actions", m_inBar, ftxui::vbox(std::move(bar))));
+        side.push_back(
+            pane(m_theme, 3, "Actions", m_inBar, ftxui::vbox(std::move(bar)) | scrollable(m_theme, m_barScroll)));
 
         auto body = ftxui::hbox({
             pane(m_theme, 1, "Changes", active(Pane::Changes), renderPane(Pane::Changes)) | ftxui::flex,
@@ -143,7 +150,9 @@ public:
         return page(m_theme, m_options.title, Step::Review, std::move(body), std::move(footer));
     }
 
-    bool onEvent(const ftxui::Event& event) {
+    bool onEvent(ftxui::Event event) {
+        if (event.is_mouse())
+            return mouseEvent(event.mouse());
         if (event == ftxui::Event::Character('q')) {
             call(m_options.abort);
             return true;
@@ -171,6 +180,10 @@ private:
     qsizetype m_changeCursor = 0;
     qsizetype m_decisionCursor = 0;
     qsizetype m_bar = 0;
+    ScrollState m_changeScroll;
+    ScrollState m_decisionScroll;
+    ScrollState m_barScroll;
+    ClickTracker m_clicks;
 
     static void call(const std::function<void()>& fn) {
         if (fn)
@@ -262,6 +275,8 @@ private:
 
     [[nodiscard]] qsizetype& cursor(Pane pane) { return pane == Pane::Changes ? m_changeCursor : m_decisionCursor; }
 
+    [[nodiscard]] ScrollState& scroll(Pane pane) { return pane == Pane::Changes ? m_changeScroll : m_decisionScroll; }
+
     [[nodiscard]] QList<Row> rows(Pane pane) const {
         if (pane == Pane::Decisions)
             return decisionRows();
@@ -330,16 +345,13 @@ private:
         ftxui::Elements body;
         for (qsizetype i = 0; i < list.size(); i++) {
             const auto& row = list.at(i);
-            auto line = cursorRow(m_theme, i == current && active(pane),
+            body.push_back(cursorRow(m_theme, i == current && active(pane),
                 ftxui::hbox({
                     ftxui::text(row.gutter.toStdString()) | row.gutterStyle,
                     ftxui::text(row.text.toStdString()) | row.style,
-                }));
-            if (i == current)
-                line = line | ftxui::focus;
-            body.push_back(std::move(line));
+                })));
         }
-        return ftxui::vbox(std::move(body)) | scrollable(m_theme);
+        return ftxui::vbox(std::move(body)) | scrollable(m_theme, scroll(pane));
     }
 
     [[nodiscard]] bool active(Pane pane) const { return !m_inBar && pane == m_pane; }
@@ -379,9 +391,11 @@ private:
         } else if (event == ftxui::Event::ArrowDown) {
             if (const auto below = nextSelectable(list, current, 1); below >= 0)
                 current = below;
+            scroll(m_pane).reveal(current);
         } else if (event == ftxui::Event::ArrowUp) {
             if (const auto above = nextSelectable(list, current, -1); above >= 0)
                 current = above;
+            scroll(m_pane).reveal(current);
         } else if (event == ftxui::Event::Character(' ') || event == ftxui::Event::Return) {
             if (current < list.size())
                 call(list.at(current).toggle);
@@ -401,12 +415,57 @@ private:
         } else if (event == ftxui::Event::ArrowDown) {
             m_bar = std::min(qsizetype{ 2 }, m_bar + 1);
         } else if (event == ftxui::Event::Return) {
-            const std::array actions = { m_options.confirm, m_options.changeComponents, m_options.abort };
-            call(actions.at(static_cast<size_t>(m_bar)));
+            activateBar();
         } else {
             return false;
         }
         return true;
+    }
+
+    void activateBar() const {
+        const std::array actions = { m_options.confirm, m_options.changeComponents, m_options.abort };
+        call(actions.at(static_cast<size_t>(m_bar)));
+    }
+
+    bool mouseEvent(const ftxui::Mouse& mouse) {
+        if (m_changeScroll.wheel(mouse) || m_decisionScroll.wheel(mouse) || m_barScroll.wheel(mouse))
+            return true;
+        const auto click = m_clicks.classify(mouse);
+        if (click == Click::None)
+            return false;
+        if (const auto row = m_barScroll.rowAt(mouse))
+            clickBar(*row, click);
+        else if (const auto changed = m_changeScroll.rowAt(mouse))
+            clickPane(Pane::Changes, *changed, click);
+        else if (const auto decided = m_decisionScroll.rowAt(mouse))
+            clickPane(Pane::Decisions, *decided, click);
+        else
+            return false;
+        return true;
+    }
+
+    void clickBar(qsizetype row, Click click) {
+        if (row >= barLabels().size())
+            return;
+        m_inBar = true;
+        m_bar = row;
+        if (click == Click::Double)
+            activateBar();
+    }
+
+    void clickPane(Pane pane, qsizetype row, Click click) {
+        const auto list = rows(pane);
+        const auto hit = row < list.size() && list.at(row).selectable;
+        if (click == Click::Double && !hit)
+            return;
+        const auto target = nearestRow(list, row);
+        if (target < 0)
+            return;
+        m_pane = pane;
+        m_inBar = false;
+        cursor(pane) = target;
+        if (click == Click::Double)
+            call(list.at(target).toggle);
     }
 };
 
@@ -417,8 +476,8 @@ ftxui::Component reviewView(ReviewModel& model, const Theme& theme, ReviewViewOp
     return ftxui::CatchEvent(ftxui::Renderer([view] {
         return view->render();
     }),
-        [view](const ftxui::Event& event) {
-            return view->onEvent(event);
+        [view](ftxui::Event event) {
+            return view->onEvent(std::move(event));
         });
 }
 
