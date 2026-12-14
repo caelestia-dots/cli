@@ -29,8 +29,13 @@ constexpr std::array<std::string_view, 5> k_wordmark = {
     R"(/ /___/ /_/ /  __/ /  __(__  ) /_/ / /_/ /)",
     R"(\____/\__,_/\___/_/\___/____/\__/_/\__,_/)",
 };
-constexpr int k_wordmarkWidth = 42;
 constexpr int k_wordmarkRows = 5;
+constexpr int k_wordmarkWidth = [] {
+    size_t widest = 0;
+    for (const auto row : k_wordmark)
+        widest = std::max(widest, row.size());
+    return static_cast<int>(widest);
+}();
 constexpr int k_wordmarkLetters = 9;
 constexpr std::array<std::array<int, k_wordmarkRows>, k_wordmarkLetters> k_revealedColumns = {
     {
@@ -103,12 +108,12 @@ private:
     const Theme& m_theme;
     Millis m_elapsed;
 
-    void put(ftxui::Screen& screen, int col, int row, std::string_view glyph) const {
+    [[nodiscard]] ftxui::Cell* pixel(ftxui::Screen& screen, int col, int row) const {
         const auto x = box_.x_min + col;
         const auto y = box_.y_min + row;
         if (col < 0 || row < 0 || x > box_.x_max || y > box_.y_max)
-            return;
-        screen.PixelAt(x, y).character = std::string(glyph);
+            return nullptr;
+        return &screen.PixelAt(x, y);
     }
 
     void drawLogo(ftxui::Screen& screen, int cols, const Layout& layout) const {
@@ -126,9 +131,12 @@ private:
                 const auto& cell = frame.at(col, row);
                 if (cell.glyph == ' ')
                     continue;
-                put(screen, col, row, std::string_view(&cell.glyph, 1));
+                auto* target = pixel(screen, col, row);
+                if (target == nullptr)
+                    continue;
+                target->character.assign(1, cell.glyph);
                 if (cell.accent)
-                    screen.PixelAt(box_.x_min + col, box_.y_min + row).foreground_color = m_theme.accent;
+                    target->foreground_color = m_theme.accent;
             }
         }
     }
@@ -149,11 +157,10 @@ private:
     }
 
     void drawAccent(ftxui::Screen& screen, int col, int row, std::string_view glyph) const {
-        put(screen, col, row, glyph);
-        const auto x = box_.x_min + col;
-        const auto y = box_.y_min + row;
-        if (col >= 0 && row >= 0 && x <= box_.x_max && y <= box_.y_max)
-            screen.PixelAt(x, y).foreground_color = m_theme.accent;
+        if (auto* target = pixel(screen, col, row)) {
+            target->character = glyph;
+            target->foreground_color = m_theme.accent;
+        }
     }
 
     void drawPrompt(ftxui::Screen& screen, int cols, const Layout& layout) const {
@@ -162,14 +169,18 @@ private:
             return;
         const auto left = (cols - static_cast<int>(k_promptText.size())) / 2;
         for (int i = 0; std::cmp_less(i, k_promptText.size()); i++) {
-            put(screen, left + i, layout.promptRow(), k_promptText.substr(static_cast<size_t>(i), 1));
-            const auto x = box_.x_min + left + i;
-            const auto y = box_.y_min + layout.promptRow();
-            if (left + i >= 0 && x <= box_.x_max && y <= box_.y_max)
-                screen.PixelAt(x, y).dim = prompt == Prompt::Dim;
+            if (auto* target = pixel(screen, left + i, layout.promptRow())) {
+                target->character = k_promptText.substr(static_cast<size_t>(i), 1);
+                target->dim = prompt == Prompt::Dim;
+            }
         }
     }
 };
+
+[[nodiscard]] bool isKeyPress(const ftxui::Event& event) {
+    return event != ftxui::Event::Custom && !event.is_cursor_position() && !event.is_cursor_shape() &&
+           !event.IsTerminalNameVersion() && !event.IsTerminalEmulator() && !event.IsTerminalCapabilities();
+}
 
 class SplashView : public ftxui::ComponentBase {
 public:
@@ -197,6 +208,10 @@ public:
                 m_actions.begin();
             return true;
         }
+        if (event == ftxui::Event::CtrlC)
+            return false;
+        if (!isKeyPress(event))
+            return true;
         if (event == ftxui::Event::Escape || event == ftxui::Event::Character('q'))
             m_actions.quit();
         else

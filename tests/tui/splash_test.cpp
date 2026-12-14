@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "tui/splash.hpp"
@@ -106,6 +107,7 @@ private slots:
         const auto first = std::ranges::find_if(lines, [](const std::string& line) {
             return has(line, "______");
         });
+        QVERIFY(first != lines.end());
         QVERIFY(first - lines.begin() >= 2);
         QCOMPARE(*(first - 1), std::string(80, ' '));
         QVERIFY(*(first - 2) != std::string(80, ' '));
@@ -133,6 +135,29 @@ private slots:
     void keyBegins() {
         QVERIFY(m_view->OnEvent(Event::Character('x')));
         QCOMPARE(m_begins, 1);
+        QCOMPARE(m_quits, 0);
+    }
+
+    void specialKeyBegins() {
+        QVERIFY(m_view->OnEvent(Event::ArrowDown));
+        QCOMPARE(m_begins, 1);
+        QCOMPARE(m_quits, 0);
+    }
+
+    void ctrlCPassesThrough() {
+        QVERIFY(!m_view->OnEvent(Event::CtrlC));
+        QCOMPARE(m_begins, 0);
+        QCOMPARE(m_quits, 0);
+    }
+
+    void nonKeyEventsIgnored() {
+        QVERIFY(m_view->OnEvent(Event::Custom));
+        QVERIFY(m_view->OnEvent(Event::CursorPosition("", 1, 1)));
+        QVERIFY(m_view->OnEvent(Event::CursorShape("", 2)));
+        QVERIFY(m_view->OnEvent(Event::TerminalNameVersion("", "foot", 1)));
+        QVERIFY(m_view->OnEvent(Event::TerminalEmulator("", "foot", "1")));
+        QVERIFY(m_view->OnEvent(Event::TerminalCapabilities("", { 1 })));
+        QCOMPARE(m_begins, 0);
         QCOMPARE(m_quits, 0);
     }
 
