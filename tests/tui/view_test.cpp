@@ -3,6 +3,7 @@
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/screen/screen.hpp>
+#include <ftxui/screen/terminal.hpp>
 
 #include "caelestia/dots/config.hpp"
 #include "caelestia/dots/manifest.hpp"
@@ -482,6 +483,17 @@ name = "c"
         QVERIFY(shows(view, u">! second"_s));
         press(view, Event::ArrowUp);
         QVERIFY(shows(view, u">! first"_s));
+    }
+
+    void reviewRendersNarrowerThanItsPanes() {
+        ftxui::Terminal::SetFallbackSize({ .dimx = 30, .dimy = 10 });
+        const auto restore = qScopeGuard([] {
+            ftxui::Terminal::SetFallbackSize({ .dimx = 80, .dimy = 24 });
+        });
+        ReviewModel model(sample());
+        const auto view = reviewView(model, m_theme, { .confirmLabel = u"Install"_s });
+
+        QVERIFY(!render(view).isEmpty());
     }
 
     void reviewActionsAndAbort() {
