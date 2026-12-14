@@ -23,8 +23,8 @@
 #include "caelestia/packages/packages.hpp"
 #include "common/error.hpp"
 #include "common/output.hpp"
-#include "parser/node.hpp"
 #include "tui/flow.hpp"
+#include "tui/greeting.hpp"
 #include "tui/reviewmodel.hpp"
 #include "tui/theme.hpp"
 #include "install.hpp"
@@ -43,12 +43,9 @@ struct Decisions {
 };
 
 void printGreeting() {
-    output::info(u"Welcome to the Caelestia dotfiles installer!"_s);
-    output::info(u"Here's a quick overview on what this command is going to do:"_s);
-    output::info(u"  - Install dependencies"_s);
-    output::info(u"  - Install config files"_s);
-    output::info(u"The installer does NOT set up hardware/system level configs (e.g. drivers). Please do this "
-                 "yourself."_s);
+    const auto lines = tui::installGreeting();
+    for (const auto& line : lines)
+        output::info(line);
 }
 
 void printDone() {
@@ -119,8 +116,11 @@ public:
         , m_mode(args.noConfirm ? packages::Mode::TerminalNoConfirm : packages::Mode::Terminal) {}
 
     void run() {
-        printGreeting();
+        if (!m_interactive)
+            printGreeting();
+
         m_legacyDir = dots::legacy::detect();
+
         const auto available = packages::backends(m_mode, QCoreApplication::instance());
         m_backend = available.isEmpty() ? nullptr : available.first();
 
@@ -232,6 +232,7 @@ private:
             .config = config,
             .start = tui::FlowOptions::Start::Configure,
             .splash = true,
+            .greeting = tui::installGreeting(),
             .review =
                 [this](const dots::Config& picked) {
                     return review(picked);
