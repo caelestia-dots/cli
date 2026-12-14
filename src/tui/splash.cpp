@@ -14,6 +14,7 @@
 #include <string_view>
 #include <utility>
 
+#include "tui/intro.hpp"
 #include "tui/logodata.hpp"
 #include "tui/logoraster.hpp"
 #include "tui/splashtimeline.hpp"
@@ -171,11 +172,6 @@ private:
     }
 };
 
-[[nodiscard]] bool isKeyPress(const ftxui::Event& event) {
-    return event != ftxui::Event::Custom && !event.is_cursor_position() && !event.is_cursor_shape() &&
-           !event.IsTerminalNameVersion() && !event.IsTerminalEmulator() && !event.IsTerminalCapabilities();
-}
-
 class SplashView : public ftxui::ComponentBase {
 public:
     SplashView(Theme theme, SplashActions actions)
@@ -198,23 +194,18 @@ public:
     }
 
     bool OnEvent(ftxui::Event event) override {
-        if (event.is_mouse()) {
-            const auto& mouse = event.mouse();
-            const auto pressed = mouse.motion == ftxui::Mouse::Pressed &&
-                                 (mouse.button == ftxui::Mouse::Left || mouse.button == ftxui::Mouse::Middle ||
-                                     mouse.button == ftxui::Mouse::Right);
-            if (pressed)
-                m_actions.begin();
-            return true;
-        }
-        if (event == ftxui::Event::CtrlC)
+        switch (classifyIntroInput(event)) {
+        case IntroInput::Pass:
             return false;
-        if (!isKeyPress(event))
-            return true;
-        if (event == ftxui::Event::Escape || event == ftxui::Event::Character('q'))
-            m_actions.quit();
-        else
+        case IntroInput::Begin:
             m_actions.begin();
+            break;
+        case IntroInput::Quit:
+            m_actions.quit();
+            break;
+        case IntroInput::Ignore:
+            break;
+        }
         return true;
     }
 

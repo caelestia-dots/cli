@@ -5,6 +5,7 @@
 #include <qtextstream.h>
 
 #include "tui/flow.hpp"
+#include "tui/greeting.hpp"
 
 namespace caelestia::cli::tui {
 
@@ -76,6 +77,8 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
     config.groups[u"aur_helper"_s] = { u"paru"_s };
     config.groups[u"browser"_s] = { u"firefox"_s };
     const QTemporaryDir existing;
+    auto greeting = installGreeting();
+    greeting.first() += u" (demo)"_s;
 
     const auto result = runFlow({
         .title = u"Caelestia demo"_s,
@@ -85,6 +88,7 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
         .newMembers = { { u"browser"_s, { u"zen"_s } } },
         .start = FlowOptions::Start::Configure,
         .splash = true,
+        .greeting = greeting,
         .review =
             [&existing](const dots::Config& /*config*/) {
                 return demoReview(existing.path());

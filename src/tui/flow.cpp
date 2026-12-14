@@ -5,6 +5,7 @@
 
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/component_base.hpp>
 #include <ftxui/component/loop.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/terminal.hpp>
@@ -16,9 +17,11 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "tui/configuremodel.hpp"
 #include "tui/configureview.hpp"
+#include "tui/greeting.hpp"
 #include "tui/reviewmodel.hpp"
 #include "tui/reviewview.hpp"
 #include "tui/splash.hpp"
@@ -39,8 +42,7 @@ public:
         : m_options(options)
         , m_theme(std::move(theme))
         , m_app(app)
-        , m_configure(*options.manifest, options.config, options.newMembers)
-        , m_inSplash(options.splash) {
+        , m_configure(*options.manifest, options.config, options.newMembers) {
         m_configureView = configureView(m_configure, m_theme,
             {
                 .title = m_options.title,
@@ -53,24 +55,27 @@ public:
                         abort();
                     },
             });
+        const auto begin = [this] {
+            advanceIntro();
+        };
+        const auto quit = [this] {
+            m_app.Exit();
+        };
         if (m_options.splash) {
             SplashActions actions{
-                .begin =
-                    [this] {
-                        m_inSplash = false;
-                        m_splashView->Detach();
-                    },
-                .quit =
-                    [this] {
-                        m_app.Exit();
-                    },
+                .begin = begin,
+                .quit = quit,
                 .settled =
                     [this] {
                         m_splashSettled = true;
                     },
             };
-            m_splashView = splashView(m_theme, std::move(actions));
+            m_intro.push_back(splashView(m_theme, std::move(actions)));
         }
+        if (!m_options.greeting.isEmpty())
+            m_intro.push_back(greetingView(m_theme, m_options.greeting, { .begin = begin, .quit = quit }));
+        if (inIntro())
+            m_introHost->Add(m_intro.front());
         if (m_options.start == FlowOptions::Start::Review)
             enterReview();
     }
@@ -79,8 +84,8 @@ public:
         const auto render = [this] {
             if (tooSmall())
                 return tooSmallNotice();
-            if (m_inSplash)
-                return m_splashView->Render();
+            if (inIntro())
+                return m_intro.at(m_introIndex)->Render();
             auto view = current()->Render();
             if (!m_confirmingAbort)
                 return view;
@@ -90,23 +95,22 @@ public:
                     { { "Enter", "quit" }, { "Esc", "stay" } }),
             });
         };
-        return ftxui::CatchEvent(m_splashView ? ftxui::Renderer(m_splashView, render) : ftxui::Renderer(render),
-            [this](const ftxui::Event& event) {
-                if (tooSmall())
-                    return true;
-                if (m_inSplash)
-                    return m_splashView->OnEvent(event);
-                if (!m_confirmingAbort)
-                    return current()->OnEvent(event);
-                if (event == ftxui::Event::Character('y') || event == ftxui::Event::Return)
-                    m_app.Exit();
-                else if (event == ftxui::Event::Character('n') || event == ftxui::Event::Escape)
-                    m_confirmingAbort = false;
+        return ftxui::CatchEvent(ftxui::Renderer(m_introHost, render), [this](const ftxui::Event& event) {
+            if (tooSmall())
                 return true;
-            });
+            if (inIntro())
+                return m_intro.at(m_introIndex)->OnEvent(event);
+            if (!m_confirmingAbort)
+                return current()->OnEvent(event);
+            if (event == ftxui::Event::Character('y') || event == ftxui::Event::Return)
+                m_app.Exit();
+            else if (event == ftxui::Event::Character('n') || event == ftxui::Event::Escape)
+                m_confirmingAbort = false;
+            return true;
+        });
     }
 
-    [[nodiscard]] bool idlingOnSplash() const { return m_inSplash && m_splashSettled; }
+    [[nodiscard]] bool idlingOnSplash() const { return inIntro() && m_splashSettled; }
 
     [[nodiscard]] std::optional<FlowResult> result() const {
         if (!m_confirmed || !m_review)
@@ -123,13 +127,25 @@ private:
     std::optional<ReviewModel> m_review;
     ftxui::Component m_configureView;
     ftxui::Component m_reviewView;
-    ftxui::Component m_splashView;
-    bool m_inSplash;
+    // only the shown intro screen is attached, so a passed splash stops animating
+    ftxui::Component m_introHost = std::make_shared<ftxui::ComponentBase>();
+    std::vector<ftxui::Component> m_intro;
+    size_t m_introIndex = 0;
     bool m_splashSettled = false;
     bool m_inReview = false;
     bool m_confirmed = false;
     bool m_confirmingAbort = false;
     ReviewChoices m_initialChoices;
+
+    [[nodiscard]] bool inIntro() const { return m_introIndex < m_intro.size(); }
+
+    void advanceIntro() {
+        m_introHost->DetachAllChildren();
+        m_splashSettled = false;
+        m_introIndex++;
+        if (inIntro())
+            m_introHost->Add(m_intro.at(m_introIndex));
+    }
 
     [[nodiscard]] static bool tooSmall() {
         const auto size = ftxui::Terminal::Size();

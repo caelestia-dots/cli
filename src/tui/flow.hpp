@@ -28,6 +28,8 @@ struct FlowOptions {
     } start;
 
     bool splash = false;
+    // shown after the splash when not empty; the first line is the heading
+    QStringList greeting;
 
     // plans for a config; called each time the review is entered
     std::function<ReviewInput(const dots::Config&)> review;

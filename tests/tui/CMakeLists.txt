@@ -1,4 +1,5 @@
 create_test(tui configuremodel)
+create_test(tui greeting)
 create_test(tui logoraster)
 create_test(tui reviewmodel)
 create_test(tui splash)
