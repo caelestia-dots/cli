@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Prints logodata.cpp: the logo layers as cropped 1-bit bitmaps."""
+"""Generates logodata.cpp: the logo layers as cropped 1-bit bitmaps.
+
+Regenerate with: python3 src/tui/data/genlogo.py > src/tui/logodata.cpp
+Requires ImageMagick's `magick`.
+"""
 
 import subprocess
 import tempfile

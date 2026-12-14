@@ -121,6 +121,29 @@ private slots:
         QVERIFY(!has(screen, k_lastRow));
     }
 
+    void settledFiresOnce() {
+        int settled = 0;
+        SplashActions actions{
+            .begin =
+                [] {
+                },
+            .quit =
+                [] {
+                },
+            .settled =
+                [&settled] {
+                    settled++;
+                },
+        };
+        m_view = splashView(themeFor(u"linux"), std::move(actions));
+        advance(2699);
+        QCOMPARE(settled, 0);
+        advance(1);
+        QCOMPARE(settled, 1);
+        advance(5000);
+        QCOMPARE(settled, 1);
+    }
+
     void shortTerminal() {
         for (const auto [cols, rows] : { std::pair{ 60, 12 }, std::pair{ 80, 19 } }) {
             make();
