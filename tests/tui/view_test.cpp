@@ -293,8 +293,10 @@ name = "zen"
                 rows << line;
         }
         QCOMPARE(rows.size(), 1);
+        QVERIFY(lines.at(3).contains(u"Components (1)"_s));
+        QVERIFY(lines.at(3).contains(u"│Packages to remove (2)"_s));
 
-        press(view, Event::ArrowDown, 6);
+        press(view, Event::ArrowDown);
         press(view, Event::Character(' '));
         QVERIFY(!model.removing(u"old"_s));
         QVERIFY(shows(view, u"[ ] old"_s));

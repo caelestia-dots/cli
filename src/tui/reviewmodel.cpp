@@ -36,7 +36,6 @@ QList<ReviewSection> ReviewModel::sections() const {
     const QList<ReviewSection> all{
         { .title = u"New components"_s, .lines = m_input.newComponents, .kind = Kind::Add },
         { .title = u"Components"_s, .lines = plan.enabled, .kind = Kind::Plain },
-        { .title = u"System upgrades"_s, .lines = upgrades, .kind = Kind::Plain },
         { .title = u"Dots changes"_s, .lines = m_input.subjects, .kind = Kind::Plain },
         { .title = u"AUR helpers to build"_s, .lines = plan.aurHelpersToInstall, .kind = Kind::Add },
         { .title = u"Packages to install"_s, .lines = plan.packagesToInstall, .kind = Kind::Add },
@@ -44,6 +43,7 @@ QList<ReviewSection> ReviewModel::sections() const {
         { .title = u"Files to place"_s, .lines = destinations(plan.place), .kind = Kind::Add },
         { .title = u"Conflicts (written as .new)"_s, .lines = destinations(plan.conflicts), .kind = Kind::Warning },
         { .title = u"Files to delete"_s, .lines = plan.deletes, .kind = Kind::Remove },
+        { .title = u"System upgrades"_s, .lines = upgrades, .kind = Kind::Plain },
         { .title = u"Warnings"_s, .lines = m_input.warnings, .kind = Kind::Warning },
     };
 
