@@ -23,7 +23,8 @@ public:
     ConfigureView(ConfigureModel& model, Theme theme, ConfigureViewOptions options)
         : m_model(model)
         , m_theme(std::move(theme))
-        , m_options(std::move(options)) {}
+        , m_options(std::move(options))
+        , m_focus(m_model.groups().isEmpty() ? Focus::Actions : Focus::Groups) {}
 
     ftxui::Element render() {
         const auto problems = m_model.problems();
@@ -31,10 +32,14 @@ public:
                           ? hints(keys())
                           : ftxui::text(" " + problems.join(u"; "_s).toStdString()) | ftxui::color(ftxui::Color::Red);
 
+        const auto* group = currentGroup();
+        const auto items = group != nullptr ? group->displayName().toStdString() : "Items";
         auto body = ftxui::hbox({
-            renderMenu() | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, k_menuWidth),
-            separator(m_theme),
-            renderPane() | ftxui::flex,
+            ftxui::vbox({
+                pane(m_theme, 1, "Groups", m_focus == Focus::Groups, renderGroups()) | ftxui::flex,
+                pane(m_theme, 3, "Actions", m_focus == Focus::Actions, renderActions()),
+            }) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, k_menuWidth + 2),
+            pane(m_theme, 2, items, m_focus == Focus::Items, renderItems()) | ftxui::flex,
         });
         auto view = page(m_theme, m_options.title, Step::Configure, std::move(body), std::move(footer));
         if (m_problems.isEmpty())
@@ -55,46 +60,73 @@ public:
             call(m_options.abort);
             return true;
         }
-        if (event == ftxui::Event::Character('r')) {
-            m_inPane = false;
-            m_menu = groupCount();
+        if (event == ftxui::Event::Character('1')) {
+            focus(Focus::Groups);
             return true;
         }
-        return m_inPane ? paneEvent(event) : menuEvent(event);
+        if (event == ftxui::Event::Character('2')) {
+            focus(Focus::Items);
+            return true;
+        }
+        if (event == ftxui::Event::Character('3')) {
+            focus(Focus::Actions);
+            return true;
+        }
+        if (event == ftxui::Event::ArrowRight) {
+            step(1);
+            return true;
+        }
+        if (event == ftxui::Event::ArrowLeft) {
+            step(-1);
+            return true;
+        }
+        switch (m_focus) {
+        case Focus::Items:
+            return itemsEvent(event);
+        case Focus::Groups:
+            return groupsEvent(event);
+        case Focus::Actions:
+            return actionsEvent(event);
+        }
+        return false;
     }
 
 private:
+    enum class Focus : quint8 {
+        Groups,
+        Items,
+        Actions,
+    };
+
     ConfigureModel& m_model;
     Theme m_theme;
     ConfigureViewOptions m_options;
-    bool m_inPane = false;
-    qsizetype m_menu = 0;
+    Focus m_focus;
+    qsizetype m_group = 0;
+    qsizetype m_action = 0;
     qsizetype m_member = 0;
     QStringList m_problems;
 
     [[nodiscard]] Hints keys() const {
-        if (m_inPane)
+        if (m_focus == Focus::Items)
             return {
                 { "Up/Down", "move" },
                 { "Space", "toggle" },
-                { "Esc", "back" },
-                { "r", "review" },
+                { "Left/Right/1-3", "pane" },
                 { "q", "abort" },
             };
         return {
             { "Up/Down", "move" },
-            { "Enter", "open" },
-            { "r", "review" },
+            { "Enter", m_focus == Focus::Groups ? "open" : "select" },
+            { "Left/Right/1-3", "pane" },
             { "q", "abort" },
         };
     }
 
     [[nodiscard]] qsizetype groupCount() const { return m_model.groups().size(); }
 
-    [[nodiscard]] qsizetype menuCount() const { return groupCount() + 2; }
-
     [[nodiscard]] const dots::Group* currentGroup() const {
-        return m_menu < groupCount() ? &m_model.groups().at(m_menu) : nullptr;
+        return m_group < groupCount() ? &m_model.groups().at(m_group) : nullptr;
     }
 
     [[nodiscard]] qsizetype picks(const dots::Group& group) const {
@@ -155,27 +187,30 @@ private:
         });
     }
 
-    [[nodiscard]] ftxui::Element menuRow(const QString& label, qsizetype index, ftxui::Element status) const {
-        const auto selected = index == m_menu;
+    [[nodiscard]] ftxui::Element menuRow(
+        const QString& label, bool selected, bool focused, ftxui::Element status) const {
         auto name = ftxui::text(label.toStdString()) | ftxui::flex;
         if (selected)
             name = name | ftxui::color(m_theme.accent);
-        auto line = cursorRow(m_theme, selected && !m_inPane,
+        return cursorRow(m_theme, selected && focused,
             ftxui::hbox({ std::move(name), ftxui::text(" "), std::move(status), ftxui::text(" ") }));
-        if (!m_inPane)
-            return line;
-        return selected ? line | ftxui::bold : line | ftxui::dim;
     }
 
-    [[nodiscard]] ftxui::Element renderMenu() const {
+    [[nodiscard]] ftxui::Element renderGroups() const {
         ftxui::Elements rows;
         const auto& groups = m_model.groups();
         for (qsizetype i = 0; i < groups.size(); i++)
-            rows.push_back(menuRow(groups.at(i).displayName(), i, status(groups.at(i))));
-        rows.push_back(separator(m_theme));
-        rows.push_back(menuRow(u"Review"_s, groupCount(), ftxui::emptyElement()));
-        rows.push_back(menuRow(u"Abort"_s, groupCount() + 1, ftxui::emptyElement()));
+            rows.push_back(
+                menuRow(groups.at(i).displayName(), i == m_group, m_focus == Focus::Groups, status(groups.at(i))));
         return ftxui::vbox(std::move(rows));
+    }
+
+    [[nodiscard]] ftxui::Element renderActions() const {
+        const auto focused = m_focus == Focus::Actions;
+        return ftxui::vbox({
+            menuRow(u"Review"_s, focused && m_action == 0, focused, ftxui::emptyElement()),
+            menuRow(u"Abort"_s, focused && m_action == 1, focused, ftxui::emptyElement()),
+        });
     }
 
     [[nodiscard]] const std::string& marker(bool single, bool on) const {
@@ -184,7 +219,7 @@ private:
         return on ? m_theme.checkOn : m_theme.checkOff;
     }
 
-    [[nodiscard]] ftxui::Element renderPane() const {
+    [[nodiscard]] ftxui::Element renderItems() const {
         const auto* group = currentGroup();
         if (group == nullptr)
             return ftxui::emptyElement();
@@ -211,7 +246,7 @@ private:
             auto line = ftxui::hbox(std::move(parts));
             if (maxed && !on)
                 line = line | ftxui::dim;
-            rows.push_back(cursorRow(m_theme, m_inPane && i == m_member, std::move(line)));
+            rows.push_back(cursorRow(m_theme, m_focus == Focus::Items && i == m_member, std::move(line)));
         }
         return ftxui::vbox(std::move(rows));
     }
@@ -221,46 +256,66 @@ private:
             fn();
     }
 
-    void openPane() {
-        const auto* group = currentGroup();
-        if (group == nullptr || group->members.isEmpty())
-            return;
-        m_inPane = true;
-        m_member = std::max(qsizetype{ 0 }, nextMember(*group, -1, 1));
+    bool focus(Focus pane) {
+        if (pane == Focus::Items) {
+            const auto* group = currentGroup();
+            if (group == nullptr || group->members.isEmpty())
+                return false;
+            m_member = std::max(qsizetype{ 0 }, nextMember(*group, -1, 1));
+        }
+        m_focus = pane;
+        return true;
     }
 
-    void activateMenu() {
-        if (m_menu < groupCount()) {
-            openPane();
-        } else if (m_menu == groupCount()) {
-            if (const auto problems = m_model.problems(); problems.isEmpty())
-                call(m_options.review);
-            else
-                m_problems = problems;
-        } else {
-            call(m_options.abort);
+    // moves to the nearest pane in that direction that can take focus, wrapping
+    void step(int delta) {
+        constexpr int k_panes = 3;
+        for (int i = 1; i < k_panes; i++) {
+            const auto pane = (static_cast<int>(m_focus) + delta * i + k_panes) % k_panes;
+            if (focus(static_cast<Focus>(pane)))
+                return;
         }
     }
 
-    bool menuEvent(const ftxui::Event& event) {
+    void activateAction() {
+        if (m_action == 1)
+            call(m_options.abort);
+        else if (const auto problems = m_model.problems(); problems.isEmpty())
+            call(m_options.review);
+        else
+            m_problems = problems;
+    }
+
+    bool groupsEvent(const ftxui::Event& event) {
         if (event == ftxui::Event::ArrowDown) {
-            m_menu = std::min(m_menu + 1, menuCount() - 1);
+            m_group = std::min(m_group + 1, std::max(qsizetype{ 0 }, groupCount() - 1));
         } else if (event == ftxui::Event::ArrowUp) {
-            m_menu = std::max(qsizetype{ 0 }, m_menu - 1);
+            m_group = std::max(qsizetype{ 0 }, m_group - 1);
         } else if (event == ftxui::Event::Return) {
-            activateMenu();
-        } else if (event == ftxui::Event::ArrowRight) {
-            openPane();
+            focus(Focus::Items);
         } else {
             return false;
         }
         return true;
     }
 
-    bool paneEvent(const ftxui::Event& event) {
+    bool actionsEvent(const ftxui::Event& event) {
+        if (event == ftxui::Event::ArrowDown) {
+            m_action = 1;
+        } else if (event == ftxui::Event::ArrowUp) {
+            m_action = 0;
+        } else if (event == ftxui::Event::Return) {
+            activateAction();
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    bool itemsEvent(const ftxui::Event& event) {
         const auto* group = currentGroup();
-        if (event == ftxui::Event::Escape || event == ftxui::Event::ArrowLeft) {
-            m_inPane = false;
+        if (event == ftxui::Event::Escape) {
+            m_focus = Focus::Groups;
         } else if (event == ftxui::Event::ArrowDown) {
             m_member = nextMember(*group, m_member, 1);
         } else if (event == ftxui::Event::ArrowUp) {

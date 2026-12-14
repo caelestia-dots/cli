@@ -17,7 +17,7 @@ struct Theme {
     bool ascii = false;
     ftxui::BorderStyle border = ftxui::ROUNDED;
     ftxui::Decorator line = ftxui::color(ftxui::Color::GrayDark);
-    ftxui::Color accent = ftxui::Color::Blue;
+    ftxui::Color accent = ftxui::Color::BlueLight;
     std::string cursor = "▌";
     std::string radioOn = "◉ ";
     std::string radioOff = "○ ";
@@ -39,7 +39,8 @@ void applyTheme(const Theme& theme);
 [[nodiscard]] ftxui::Decorator scrollable(const Theme& theme);
 [[nodiscard]] bool interactive(bool noConfirm);
 
-[[nodiscard]] ftxui::Element separator(const Theme& theme);
+[[nodiscard]] ftxui::Element pane(
+    const Theme& theme, int key, const std::string& title, bool active, ftxui::Element content);
 [[nodiscard]] ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content);
 [[nodiscard]] ftxui::Element hints(const Hints& entries);
 // centred box to stack over a view with dbox
