@@ -1,3 +1,4 @@
+#include <qtemporaryfile.h>
 #include <qtest.h>
 
 #include "tui/reviewmodel.hpp"
@@ -39,6 +40,52 @@ private slots:
         QCOMPARE(sections.size(), 1);
         QCOMPARE(sections.first().title, u"Packages to install (2)"_s);
         QCOMPARE(sections.first().kind, ReviewSection::Kind::Add);
+    }
+
+    void fileChangesMarkEachLine() {
+        using Kind = ReviewSection::Kind;
+        QTemporaryFile existing;
+        QVERIFY(existing.open());
+
+        ReviewInput input;
+        input.plan.place = {
+            { .repoPath = u"a"_s, .dest = u"/nonexistent/a"_s },
+            { .repoPath = u"b"_s, .dest = existing.fileName() },
+        };
+        input.plan.deletes = { u"/nonexistent/c"_s };
+        const auto sections = ReviewModel(input).sections();
+        QCOMPARE(sections.size(), 1);
+        QCOMPARE(sections.first().title, u"File changes (3)"_s);
+        QCOMPARE(
+            sections.first().lines, (QStringList{ u"/nonexistent/a"_s, existing.fileName(), u"/nonexistent/c"_s }));
+        QCOMPARE(sections.first().lineKinds, (QList<Kind>{ Kind::Add, Kind::Modify, Kind::Remove }));
+    }
+
+    void componentsMarkAddedAndRemoved() {
+        using Kind = ReviewSection::Kind;
+        ReviewInput input;
+        input.plan.enabled = { u"shell"_s, u"zen"_s };
+        input.newComponents = { u"zen"_s };
+        input.removedComponents = { u"old"_s };
+        input.plan.packagesToRemove = { u"old"_s };
+
+        auto sections = ReviewModel(input).sections();
+        QCOMPARE(sections.size(), 2);
+        QCOMPARE(sections.first().title, u"Components (3)"_s);
+        QCOMPARE(sections.first().lines, (QStringList{ u"shell"_s, u"zen"_s, u"old"_s }));
+        QCOMPARE(sections.first().lineKinds, (QList<Kind>{ Kind::Add, Kind::Add, Kind::Remove }));
+        QVERIFY(!sections.first().toggleable);
+        QVERIFY(sections.last().toggleable);
+
+        input.update = true;
+        sections = ReviewModel(input).sections();
+        QCOMPARE(sections.first().title, u"Components (2)"_s);
+        QCOMPARE(sections.first().lines, (QStringList{ u"zen"_s, u"old"_s }));
+        QCOMPARE(sections.first().lineKinds, (QList<Kind>{ Kind::Add, Kind::Remove }));
+
+        ReviewInput removalOnly;
+        removalOnly.removedComponents = { u"old"_s };
+        QVERIFY(!ReviewModel(removalOnly).nothingToDo());
     }
 
     void removalsDefaultToAllAndToggle() {
@@ -101,9 +148,9 @@ private slots:
         for (const auto& section : sections)
             titles << section.title;
         QCOMPARE(titles, (QStringList{ u"Components (1)"_s, u"Dots changes (1)"_s, u"Packages to install (2)"_s,
-                             u"Packages to remove (2)"_s, u"Files to place (1)"_s, u"Conflicts (written as .new) (1)"_s,
-                             u"Files to delete (1)"_s, u"System upgrades (1)"_s, u"Warnings (1)"_s }));
-        QCOMPARE(sections.at(7).lines, (QStringList{ u"bash 1 -> 2"_s }));
+                             u"Packages to remove (2)"_s, u"File changes (2)"_s, u"Conflicts (written as .new) (1)"_s,
+                             u"System upgrades (1)"_s, u"Warnings (1)"_s }));
+        QCOMPARE(sections.at(6).lines, (QStringList{ u"bash 1 -> 2"_s }));
 
         const auto text = model.text();
         QCOMPARE(text.first(), u"Components (1)"_s);

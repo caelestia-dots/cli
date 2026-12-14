@@ -1,5 +1,6 @@
 #include "tui/reviewmodel.hpp"
 
+#include <qfileinfo.h>
 #include <qstringbuilder.h>
 
 #include <utility>
@@ -17,10 +18,34 @@ QStringList destinations(const QList<dots::FileChange>& changes) {
     return out;
 }
 
+ReviewSection fileChanges(const dots::Plan& plan) {
+    using Kind = ReviewSection::Kind;
+    ReviewSection out{ .title = u"File changes"_s, .lines = {}, .kind = Kind::Plain };
+    for (const auto& change : plan.place) {
+        out.lines << change.dest;
+        out.lineKinds << (QFileInfo::exists(change.dest) ? Kind::Modify : Kind::Add);
+    }
+    for (const auto& dest : plan.deletes) {
+        out.lines << dest;
+        out.lineKinds << Kind::Remove;
+    }
+    return out;
+}
+
+ReviewSection components(const ReviewInput& input) {
+    using Kind = ReviewSection::Kind;
+    const auto added = input.update ? input.newComponents : input.plan.enabled;
+    ReviewSection out{ .title = u"Components"_s, .lines = added + input.removedComponents, .kind = Kind::Plain };
+    out.lineKinds.fill(Kind::Add, added.size());
+    out.lineKinds.resize(out.lines.size(), Kind::Remove);
+    return out;
+}
+
 } // namespace
 
 ReviewModel::ReviewModel(ReviewInput input)
     : m_input(std::move(input))
+    , m_fileChanges(fileChanges(m_input.plan))
     , m_removals(m_input.plan.packagesToRemove)
     , m_backup(m_input.offerBackup && !m_input.backupExists)
     , m_clearLegacy(m_input.offerLegacyClear) {}
@@ -34,27 +59,29 @@ QList<ReviewSection> ReviewModel::sections() const {
         upgrades << u"%1 %2 -> %3"_s.arg(update.package.name, update.package.version, update.newVersion);
 
     const QList<ReviewSection> all{
-        { .title = u"New components"_s, .lines = m_input.newComponents, .kind = Kind::Add },
-        { .title = u"Components"_s, .lines = plan.enabled, .kind = Kind::Plain },
+        components(m_input),
         { .title = u"Dots changes"_s, .lines = m_input.subjects, .kind = Kind::Plain },
         { .title = u"AUR helpers to build"_s, .lines = plan.aurHelpersToInstall, .kind = Kind::Add },
         { .title = u"Packages to install"_s, .lines = plan.packagesToInstall, .kind = Kind::Add },
-        { .title = u"Packages to remove"_s, .lines = plan.packagesToRemove, .kind = Kind::Remove },
-        { .title = u"Files to place"_s, .lines = destinations(plan.place), .kind = Kind::Add },
+        {
+            .title = u"Packages to remove"_s,
+            .lines = plan.packagesToRemove,
+            .kind = Kind::Remove,
+            .lineKinds = {},
+            .toggleable = true,
+        },
+        m_fileChanges,
         { .title = u"Conflicts (written as .new)"_s, .lines = destinations(plan.conflicts), .kind = Kind::Warning },
-        { .title = u"Files to delete"_s, .lines = plan.deletes, .kind = Kind::Remove },
         { .title = u"System upgrades"_s, .lines = upgrades, .kind = Kind::Plain },
         { .title = u"Warnings"_s, .lines = m_input.warnings, .kind = Kind::Warning },
     };
 
     QList<ReviewSection> out;
-    for (const auto& section : all) {
-        if (!section.lines.isEmpty())
-            out << ReviewSection{
-                .title = u"%1 (%2)"_s.arg(section.title).arg(section.lines.size()),
-                .lines = section.lines,
-                .kind = section.kind,
-            };
+    for (auto section : all) {
+        if (section.lines.isEmpty())
+            continue;
+        section.title = u"%1 (%2)"_s.arg(section.title).arg(section.lines.size());
+        out << section;
     }
     return out;
 }
@@ -102,7 +129,7 @@ void ReviewModel::toggleClearLegacy() {
 
 bool ReviewModel::nothingToDo() const {
     return m_input.plan.isEmpty() && m_input.systemUpdates.isEmpty() && m_input.subjects.isEmpty() &&
-           m_input.newComponents.isEmpty();
+           m_input.newComponents.isEmpty() && m_input.removedComponents.isEmpty();
 }
 
 ReviewChoices ReviewModel::choices() const {
