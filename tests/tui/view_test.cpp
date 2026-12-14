@@ -426,6 +426,20 @@ name = "c"
         QVERIFY(!model.backup());
     }
 
+    void reviewTogglesConflictOverwrite() {
+        ReviewInput input;
+        input.plan.conflicts = { { .repoPath = u"b"_s, .dest = u"/home/u/b"_s } };
+        ReviewModel model(input);
+        const auto view = reviewView(model, m_theme, { .confirmLabel = u"Install"_s });
+
+        QVERIFY(shows(view, u"Overwrite conflicts (1)"_s));
+        QVERIFY(shows(view, u"unticked are written as .new"_s));
+        QVERIFY(shows(view, u">[ ] /home/u/b"_s));
+        press(view, Event::Character(' '));
+        QVERIFY(shows(view, u">[x] /home/u/b"_s));
+        QCOMPARE(model.choices().conflictsToOverwrite, (QStringList{ u"/home/u/b"_s }));
+    }
+
     void reviewCursorSkipsWrappedLines() {
         ReviewInput input;
         input.warnings = { u"first "_s + u"word "_s.repeated(20), u"second"_s };

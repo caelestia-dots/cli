@@ -96,6 +96,7 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
         return 0;
     }
     out << "confirmed, remove: " << result->choices.packagesToRemove.join(u", "_s)
+        << ", overwrite: " << result->choices.conflictsToOverwrite.join(u", "_s)
         << ", backup: " << result->choices.backup << ", clear legacy: " << result->choices.clearLegacy << "\n";
     return 0;
 }

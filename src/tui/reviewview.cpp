@@ -246,8 +246,23 @@ private:
         return { m_model.nothingToDo() ? u"Close"_s : m_options.confirmLabel, u"Change components"_s, u"Abort"_s };
     }
 
+    [[nodiscard]] static bool toggles(const ReviewSection& section) {
+        return section.toggle != ReviewSection::Toggle::None;
+    }
+
     [[nodiscard]] static bool decides(const ReviewSection& section) {
-        return section.toggleable || section.kind == ReviewSection::Kind::Warning;
+        return toggles(section) || section.kind == ReviewSection::Kind::Warning;
+    }
+
+    [[nodiscard]] bool checked(ReviewSection::Toggle toggle, const QString& line) const {
+        return toggle == ReviewSection::Toggle::Removal ? m_model.removing(line) : m_model.overwriting(line);
+    }
+
+    void flip(ReviewSection::Toggle toggle, const QString& line) const {
+        if (toggle == ReviewSection::Toggle::Removal)
+            m_model.toggleRemoval(line);
+        else
+            m_model.toggleOverwrite(line);
     }
 
     [[nodiscard]] qsizetype& cursor(Pane pane) { return pane == Pane::Changes ? m_changeCursor : m_decisionCursor; }
@@ -273,13 +288,25 @@ private:
         QList<Row> out;
         const auto sections = m_model.sections();
         for (const auto& section : sections) {
-            if (!section.toggleable)
+            if (!toggles(section))
                 continue;
             addHeading(out, section.title, styleFor(section.kind));
+            if (section.toggle == ReviewSection::Toggle::Overwrite)
+                addLine(out,
+                    {
+                        .gutter = u"  "_s,
+                        .text = u"unticked are written as .new"_s,
+                        .gutterStyle = ftxui::nothing,
+                        .style = ftxui::dim,
+                        .toggle = {},
+                        .selectable = false,
+                    },
+                    decisionsWidth());
             for (const auto& line : section.lines)
-                addCheck(out, m_model.removing(line), styleFor(section.kind), line, [this, line] {
-                    m_model.toggleRemoval(line);
-                });
+                addCheck(out, checked(section.toggle, line), styleFor(section.kind), line,
+                    [this, toggle = section.toggle, line] {
+                        flip(toggle, line);
+                    });
         }
 
         const auto accent = ftxui::color(m_theme.accent);
@@ -295,7 +322,7 @@ private:
             });
 
         for (const auto& section : sections) {
-            if (section.kind == ReviewSection::Kind::Warning)
+            if (section.kind == ReviewSection::Kind::Warning && !toggles(section))
                 addSection(out, section, decisionsWidth());
         }
         return out;

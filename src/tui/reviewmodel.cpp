@@ -18,6 +18,15 @@ QStringList destinations(const QList<dots::FileChange>& changes) {
     return out;
 }
 
+QStringList installs(const dots::Plan& plan) {
+    auto out = plan.aurHelpersToInstall;
+    for (const auto& package : plan.packagesToInstall) {
+        if (!out.contains(package))
+            out << package;
+    }
+    return out;
+}
+
 ReviewSection fileChanges(const dots::Plan& plan) {
     using Kind = ReviewSection::Kind;
     ReviewSection out{ .title = u"File changes"_s, .lines = {}, .kind = Kind::Plain };
@@ -61,17 +70,22 @@ QList<ReviewSection> ReviewModel::sections() const {
     const QList<ReviewSection> all{
         components(m_input),
         { .title = u"Dots changes"_s, .lines = m_input.subjects, .kind = Kind::Plain },
-        { .title = u"AUR helpers to build"_s, .lines = plan.aurHelpersToInstall, .kind = Kind::Add },
-        { .title = u"Packages to install"_s, .lines = plan.packagesToInstall, .kind = Kind::Add },
+        { .title = u"Packages to install"_s, .lines = installs(plan), .kind = Kind::Add },
         {
             .title = u"Packages to remove"_s,
             .lines = plan.packagesToRemove,
             .kind = Kind::Remove,
             .lineKinds = {},
-            .toggleable = true,
+            .toggle = ReviewSection::Toggle::Removal,
         },
         m_fileChanges,
-        { .title = u"Conflicts (written as .new)"_s, .lines = destinations(plan.conflicts), .kind = Kind::Warning },
+        {
+            .title = u"Overwrite conflicts"_s,
+            .lines = destinations(plan.conflicts),
+            .kind = Kind::Warning,
+            .lineKinds = {},
+            .toggle = ReviewSection::Toggle::Overwrite,
+        },
         { .title = u"System upgrades"_s, .lines = upgrades, .kind = Kind::Plain },
         { .title = u"Warnings"_s, .lines = m_input.warnings, .kind = Kind::Warning },
     };
@@ -99,6 +113,17 @@ void ReviewModel::toggleRemoval(const QString& package) {
         return;
     if (!m_removals.removeOne(package))
         m_removals << package;
+}
+
+bool ReviewModel::overwriting(const QString& dest) const {
+    return m_overwrites.contains(dest);
+}
+
+void ReviewModel::toggleOverwrite(const QString& dest) {
+    if (!destinations(m_input.plan.conflicts).contains(dest))
+        return;
+    if (!m_overwrites.removeOne(dest))
+        m_overwrites << dest;
 }
 
 bool ReviewModel::offersBackup() const {
@@ -138,7 +163,17 @@ ReviewChoices ReviewModel::choices() const {
         if (removing(package))
             removals << package;
     }
-    return { .packagesToRemove = removals, .backup = m_backup, .clearLegacy = m_clearLegacy };
+    QStringList overwrites;
+    for (const auto& change : std::as_const(m_input.plan.conflicts)) {
+        if (overwriting(change.dest))
+            overwrites << change.dest;
+    }
+    return {
+        .packagesToRemove = removals,
+        .conflictsToOverwrite = overwrites,
+        .backup = m_backup,
+        .clearLegacy = m_clearLegacy,
+    };
 }
 
 QStringList ReviewModel::text() const {

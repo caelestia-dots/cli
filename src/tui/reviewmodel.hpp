@@ -25,6 +25,7 @@ struct ReviewInput {
 
 struct ReviewChoices {
     QStringList packagesToRemove;
+    QStringList conflictsToOverwrite; // the rest are written as .new
     bool backup = false;
     bool clearLegacy = false;
 
@@ -40,11 +41,17 @@ struct ReviewSection {
         Warning,
     };
 
+    enum class Toggle : quint8 {
+        None,
+        Removal,
+        Overwrite,
+    };
+
     QString title;
     QStringList lines;
     Kind kind;
     QList<Kind> lineKinds = {}; // per line, overriding kind
-    bool toggleable = false;
+    Toggle toggle = Toggle::None;
 };
 
 class ReviewModel {
@@ -56,6 +63,8 @@ public:
     [[nodiscard]] QStringList removable() const;
     [[nodiscard]] bool removing(const QString& package) const;
     void toggleRemoval(const QString& package);
+    [[nodiscard]] bool overwriting(const QString& dest) const;
+    void toggleOverwrite(const QString& dest);
 
     [[nodiscard]] bool offersBackup() const;
     [[nodiscard]] bool backup() const;
@@ -72,6 +81,7 @@ private:
     ReviewInput m_input;
     ReviewSection m_fileChanges;
     QStringList m_removals;
+    QStringList m_overwrites;
     bool m_backup;
     bool m_clearLegacy;
 };
