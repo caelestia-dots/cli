@@ -74,8 +74,8 @@ private slots:
         QCOMPARE(sections.first().title, u"Components (3)"_s);
         QCOMPARE(sections.first().lines, (QStringList{ u"shell"_s, u"zen"_s, u"old"_s }));
         QCOMPARE(sections.first().lineKinds, (QList<Kind>{ Kind::Add, Kind::Add, Kind::Remove }));
-        QVERIFY(!sections.first().toggleable);
-        QVERIFY(sections.last().toggleable);
+        QCOMPARE(sections.first().toggle, ReviewSection::Toggle::None);
+        QCOMPARE(sections.last().toggle, ReviewSection::Toggle::Removal);
 
         input.update = true;
         sections = ReviewModel(input).sections();
@@ -86,6 +86,29 @@ private slots:
         ReviewInput removalOnly;
         removalOnly.removedComponents = { u"old"_s };
         QVERIFY(!ReviewModel(removalOnly).nothingToDo());
+    }
+
+    void aurHelpersLeadPackagesToInstall() {
+        ReviewInput input;
+        input.plan.aurHelpersToInstall = { u"paru"_s };
+        input.plan.packagesToInstall = { u"foot"_s, u"paru"_s };
+        const auto sections = ReviewModel(input).sections();
+        QCOMPARE(sections.size(), 1);
+        QCOMPARE(sections.first().title, u"Packages to install (2)"_s);
+        QCOMPARE(sections.first().lines, (QStringList{ u"paru"_s, u"foot"_s }));
+    }
+
+    void conflictsDefaultToNewAndToggle() {
+        ReviewModel model(sample());
+        QVERIFY(!model.overwriting(u"/home/u/b"_s));
+        QVERIFY(model.choices().conflictsToOverwrite.isEmpty());
+
+        model.toggleOverwrite(u"/home/u/b"_s);
+        QVERIFY(model.overwriting(u"/home/u/b"_s));
+        QCOMPARE(model.choices().conflictsToOverwrite, (QStringList{ u"/home/u/b"_s }));
+
+        model.toggleOverwrite(u"/home/u/unknown"_s);
+        QVERIFY(!model.overwriting(u"/home/u/unknown"_s));
     }
 
     void removalsDefaultToAllAndToggle() {
@@ -148,7 +171,7 @@ private slots:
         for (const auto& section : sections)
             titles << section.title;
         QCOMPARE(titles, (QStringList{ u"Components (1)"_s, u"Dots changes (1)"_s, u"Packages to install (2)"_s,
-                             u"Packages to remove (2)"_s, u"File changes (2)"_s, u"Conflicts (written as .new) (1)"_s,
+                             u"Packages to remove (2)"_s, u"File changes (2)"_s, u"Overwrite conflicts (1)"_s,
                              u"System upgrades (1)"_s, u"Warnings (1)"_s }));
         QCOMPARE(sections.at(6).lines, (QStringList{ u"bash 1 -> 2"_s }));
 
