@@ -42,6 +42,7 @@ void applyTheme(const Theme& theme);
 [[nodiscard]] ftxui::Element pane(
     const Theme& theme, int key, const std::string& title, bool active, ftxui::Element content);
 [[nodiscard]] ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content);
+[[nodiscard]] ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content, ftxui::Color cursor);
 [[nodiscard]] ftxui::Element hints(const Hints& entries);
 // centred box to stack over a view with dbox
 [[nodiscard]] ftxui::Element popup(

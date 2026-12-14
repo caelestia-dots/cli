@@ -209,7 +209,8 @@ private:
         const auto focused = m_focus == Focus::Actions;
         return ftxui::vbox({
             menuRow(u"Review"_s, focused && m_action == 0, focused, ftxui::emptyElement()),
-            menuRow(u"Abort"_s, focused && m_action == 1, focused, ftxui::emptyElement()),
+            cursorRow(m_theme, focused && m_action == 1, ftxui::text("Abort") | ftxui::color(ftxui::Color::Red),
+                ftxui::Color::Red),
         });
     }
 

@@ -41,8 +41,9 @@ bool interactive(bool noConfirm) {
 
 ftxui::Element pane(const Theme& theme, int key, const std::string& title, bool active, ftxui::Element content) {
     const auto label = [&](const std::string& text) {
-        const auto element = ftxui::text(text) | ftxui::clear_under;
-        return active ? element | ftxui::bold | ftxui::color(ftxui::Color::Green) : element;
+        const auto element = ftxui::text(text);
+        // clear_under resets the styles applied outside it
+        return (active ? element | ftxui::bold | ftxui::color(ftxui::Color::Green) : element) | ftxui::clear_under;
     };
     const auto margin = [](ftxui::WidthOrHeight direction) {
         return ftxui::emptyElement() | ftxui::size(direction, ftxui::EQUAL, 1);
@@ -73,10 +74,14 @@ ftxui::Element pane(const Theme& theme, int key, const std::string& title, bool 
 }
 
 ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content) {
+    return cursorRow(theme, active, std::move(content), theme.accent);
+}
+
+ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content, ftxui::Color cursor) {
     if (!active)
         return ftxui::hbox({ ftxui::text(" "), std::move(content) | ftxui::xflex });
     return ftxui::hbox({
-        ftxui::text(theme.cursor) | ftxui::bold | ftxui::color(theme.accent),
+        ftxui::text(theme.cursor) | ftxui::bold | ftxui::color(cursor),
         std::move(content) | ftxui::bold | ftxui::xflex,
     });
 }

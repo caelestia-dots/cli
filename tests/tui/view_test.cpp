@@ -412,7 +412,11 @@ name = "c"
         QVERIFY(lines.at(2).contains(u"Components (1)"_s));
         QVERIFY(lines.at(2).contains(u"││ Packages to remove (2)"_s));
         QVERIFY(lines.at(3).contains(u"││>[x] old"_s));
-        QVERIFY(lines.at(21).startsWith(u"┌─[3]─Actions─"_s));
+        QVERIFY(lines.at(18).contains(u"│└"_s));
+        QVERIFY(lines.at(19).contains(u"│┌─[3]─Actions─"_s));
+        QVERIFY(lines.at(20).contains(u"Install"_s));
+        QVERIFY(lines.at(21).contains(u"Change components"_s));
+        QVERIFY(lines.at(22).contains(u"Abort"_s));
         QVERIFY(shows(view, u"+ foot"_s));
 
         press(view, Event::Character(' '));
@@ -532,6 +536,7 @@ name = "c"
         QVERIFY(!shows(view, u">[x] old"_s));
         press(view, Event::Character('3'));
         QVERIFY(!shows(view, u">+ shell"_s));
+        QVERIFY(shows(view, u">Install"_s));
         QVERIFY(model.removing(u"old"_s));
         press(view, Event::Return);
         QCOMPARE(confirms, 1);

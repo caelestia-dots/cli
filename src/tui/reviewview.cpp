@@ -106,32 +106,27 @@ public:
         , m_inBar(rows(m_pane).isEmpty()) {}
 
     ftxui::Element render() {
-        ftxui::Elements panes;
-        panes.push_back(pane(m_theme, 1, "Changes", active(Pane::Changes), renderPane(Pane::Changes)) | ftxui::flex);
-        if (!decisionRows().isEmpty())
-            panes.push_back(pane(m_theme, 2, "Decisions", active(Pane::Decisions), renderPane(Pane::Decisions)) |
-                            ftxui::size(ftxui::WIDTH, ftxui::EQUAL, decisionsWidth() + 2));
-
         ftxui::Elements bar;
         const auto labels = barLabels();
-        const std::array<ftxui::Color, 3> colors = { ftxui::Color::Green, m_theme.accent, ftxui::Color::Red };
+        const std::array<ftxui::Color, 3> colors = { ftxui::Color::Green, ftxui::Color::Default, ftxui::Color::Red };
         for (qsizetype i = 0; i < labels.size(); i++) {
             const auto color = colors.at(static_cast<size_t>(i));
-            auto entry = ftxui::text(u" %1 "_s.arg(labels.at(i)).toStdString());
-            if (m_inBar && i == m_bar) {
-                // the console brightens bold text, which washes out the black
-                entry = entry | (m_theme.ascii ? ftxui::nothing : ftxui::bold) | ftxui::color(ftxui::Color::Black) |
-                        ftxui::bgcolor(color);
-            } else {
-                entry = entry | ftxui::color(color);
-            }
-            bar.push_back(std::move(entry));
-            bar.push_back(ftxui::text(" "));
+            bar.push_back(
+                cursorRow(m_theme, m_inBar && i == m_bar, ftxui::text(labels.at(i).toStdString()) | ftxui::color(color),
+                    color == ftxui::Color::Default ? m_theme.accent : color));
         }
 
-        auto body = ftxui::vbox({
-            ftxui::hbox(std::move(panes)) | ftxui::flex,
-            pane(m_theme, 3, "Actions", m_inBar, ftxui::hbox(std::move(bar)) | ftxui::hcenter),
+        ftxui::Elements side;
+        if (decisionRows().isEmpty())
+            side.push_back(ftxui::filler());
+        else
+            side.push_back(
+                pane(m_theme, 2, "Decisions", active(Pane::Decisions), renderPane(Pane::Decisions)) | ftxui::flex);
+        side.push_back(pane(m_theme, 3, "Actions", m_inBar, ftxui::vbox(std::move(bar))));
+
+        auto body = ftxui::hbox({
+            pane(m_theme, 1, "Changes", active(Pane::Changes), renderPane(Pane::Changes)) | ftxui::flex,
+            ftxui::vbox(std::move(side)) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, decisionsWidth() + 2),
         });
         auto footer = hints(m_inBar ? Hints{
                                           { "Up/Down", "move" },
@@ -270,8 +265,7 @@ private:
     [[nodiscard]] QList<Row> rows(Pane pane) const {
         if (pane == Pane::Decisions)
             return decisionRows();
-        const qsizetype width = ftxui::Terminal::Size().dimx - 2;
-        return changeRows(decisionRows().isEmpty() ? width : width - decisionsWidth() - 2);
+        return changeRows(ftxui::Terminal::Size().dimx - decisionsWidth() - 4);
     }
 
     [[nodiscard]] QList<Row> changeRows(qsizetype width) const {
