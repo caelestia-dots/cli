@@ -5,6 +5,7 @@
 
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
+#include <ftxui/screen/terminal.hpp>
 
 #include <algorithm>
 #include <array>
@@ -45,7 +46,7 @@ void settle(const QList<Row>& rows, qsizetype& current) {
 }
 
 int decisionsWidth() {
-    return std::max(k_minDecisionsWidth, (frameWidth() - 2) * 2 / 5);
+    return std::max(k_minDecisionsWidth, (ftxui::Terminal::Size().dimx - 2) * 2 / 5);
 }
 
 QStringList wrap(const QString& text, qsizetype width) {
@@ -238,7 +239,7 @@ private:
     [[nodiscard]] QList<Row> rows(Pane pane) const {
         if (pane == Pane::Decisions)
             return decisionRows();
-        const qsizetype width = frameWidth() - 2;
+        const qsizetype width = ftxui::Terminal::Size().dimx - 2;
         return changeRows(decisionRows().isEmpty() ? width : width - decisionsWidth() - 1);
     }
 

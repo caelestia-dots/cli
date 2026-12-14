@@ -16,7 +16,7 @@ namespace caelestia::cli::tui {
 struct Theme {
     bool ascii = false;
     ftxui::BorderStyle border = ftxui::ROUNDED;
-    ftxui::Color borderColor = ftxui::Color::GrayDark;
+    ftxui::Decorator line = ftxui::color(ftxui::Color::GrayDark);
     ftxui::Color accent = ftxui::Color::Blue;
     std::string cursor = "▌";
     std::string radioOn = "◉ ";
@@ -39,7 +39,6 @@ void applyTheme(const Theme& theme);
 [[nodiscard]] ftxui::Decorator scrollable(const Theme& theme);
 [[nodiscard]] bool interactive(bool noConfirm);
 
-[[nodiscard]] int frameWidth();
 [[nodiscard]] ftxui::Element separator(const Theme& theme);
 [[nodiscard]] ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content);
 [[nodiscard]] ftxui::Element hints(const Hints& entries);

@@ -128,6 +128,24 @@ private slots:
         QVERIFY(shows(view, u"[ ] zen"_s));
     }
 
+    void onlyBorderLinesAreDimmed() {
+        ConfigureModel model(m_manifest, initial());
+        const auto view = configureView(model, m_theme, { .title = u"Caelestia install"_s });
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(80), ftxui::Dimension::Fixed(25));
+        ftxui::Render(screen, view->Render());
+
+        const auto title = static_cast<int>(render(view).constFirst().indexOf(u"Caelestia"_s));
+        const auto inactive = static_cast<int>(render(view).constFirst().indexOf(u"Review"_s));
+        QVERIFY(title > 0 && inactive > 0);
+        QVERIFY(screen.PixelAt(0, 0).dim);
+        QVERIFY(screen.PixelAt(25, 5).dim);
+        QVERIFY(!screen.PixelAt(title, 0).dim);
+        QVERIFY(!screen.PixelAt(title - 1, 0).dim);
+        QVERIFY(!screen.PixelAt(inactive + 6, 0).dim);
+        QVERIFY(!screen.PixelAt(2, 1).dim);
+        QVERIFY(!screen.PixelAt(30, 2).dim);
+    }
+
     void configureHasDividerBetweenMenuAndPane() {
         ConfigureModel model(m_manifest, initial());
         const auto lines = render(configureView(model, m_theme, {}));
