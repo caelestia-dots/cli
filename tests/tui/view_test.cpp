@@ -488,14 +488,14 @@ name = "c"
         QCOMPARE(confirms, 0);
 
         press(view, Event::ArrowLeft);
-        QVERIFY(shows(view, u">  shell"_s));
+        QVERIFY(shows(view, u">+ shell"_s));
         press(view, Event::ArrowRight, 2);
         QVERIFY(!shows(view, u">[ ] Back up"_s));
         press(view, Event::Return);
         QCOMPARE(confirms, 1);
 
         press(view, Event::ArrowRight);
-        QVERIFY(shows(view, u">  shell"_s));
+        QVERIFY(shows(view, u">+ shell"_s));
         press(view, Event::ArrowLeft, 2);
         QVERIFY(shows(view, u">[ ] Back up"_s));
     }
@@ -514,10 +514,10 @@ name = "c"
 
         QVERIFY(!view->OnEvent(Event::Character('b')));
         press(view, Event::Character('1'));
-        QVERIFY(shows(view, u">  shell"_s));
+        QVERIFY(shows(view, u">+ shell"_s));
         QVERIFY(!shows(view, u">[x] old"_s));
         press(view, Event::Character('3'));
-        QVERIFY(!shows(view, u">  shell"_s));
+        QVERIFY(!shows(view, u">+ shell"_s));
         QVERIFY(model.removing(u"old"_s));
         press(view, Event::Return);
         QCOMPARE(confirms, 1);

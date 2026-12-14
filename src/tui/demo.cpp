@@ -1,5 +1,7 @@
 #include "tui/demo.hpp"
 
+#include <qfile.h>
+#include <qtemporarydir.h>
 #include <qtextstream.h>
 
 #include "tui/flow.hpp"
@@ -38,13 +40,31 @@ name = "zen"
 name = "chromium"
 )";
 
-ReviewInput demoReview(const dots::Config& /*config*/) {
+// files that exist show as modified
+ReviewInput demoReview(const QString& existingDir) {
     ReviewInput input;
     input.plan.enabled = { u"paru"_s, u"firefox"_s };
+    input.removedComponents = { u"chromium"_s };
+    input.subjects = { u"feat: add zen browser"_s, u"fix: correct fish prompt"_s };
+    input.plan.aurHelpersToInstall = { u"paru"_s };
     input.plan.packagesToInstall = { u"paru"_s, u"firefox"_s };
     input.plan.packagesToRemove = { u"old-pkg"_s, u"older-pkg"_s };
-    for (int i = 0; i < 40; i++)
+    for (int i = 0; i < 30; i++)
         input.plan.place << dots::FileChange{ .repoPath = u"f"_s, .dest = u"/home/user/.config/file%1"_s.arg(i) };
+    for (int i = 0; i < 5; i++) {
+        const auto dest = u"%1/changed%2"_s.arg(existingDir).arg(i);
+        if (QFile file(dest); file.open(QFile::WriteOnly))
+            input.plan.place << dots::FileChange{ .repoPath = u"f"_s, .dest = dest };
+    }
+    for (int i = 0; i < 5; i++)
+        input.plan.deletes << u"/home/user/.config/gone%1"_s.arg(i);
+    input.plan.conflicts = {
+        { .repoPath = u"f"_s, .dest = u"/home/user/.config/edited0"_s },
+        { .repoPath = u"f"_s, .dest = u"/home/user/.config/edited1"_s },
+    };
+    const packages::Package bash{ .name = u"bash"_s, .version = u"5.2"_s, .source = u"core"_s };
+    input.systemUpdates = { { .package = bash, .newVersion = u"5.3"_s } };
+    input.warnings = { u"package steps skipped: no package backend"_s };
     input.offerBackup = true;
     input.offerLegacyClear = true;
     return input;
@@ -55,6 +75,7 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
     dots::Config config;
     config.groups[u"aur_helper"_s] = { u"paru"_s };
     config.groups[u"browser"_s] = { u"firefox"_s };
+    const QTemporaryDir existing;
 
     const auto result = runFlow({
         .title = u"Caelestia demo"_s,
@@ -63,7 +84,10 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
         .config = config,
         .newMembers = { { u"browser"_s, { u"zen"_s } } },
         .start = FlowOptions::Start::Configure,
-        .review = demoReview,
+        .review =
+            [&existing](const dots::Config& /*config*/) {
+                return demoReview(existing.path());
+            },
     });
 
     QTextStream out(stdout);

@@ -15,10 +15,12 @@ struct ReviewInput {
     QList<packages::Update> systemUpdates; // update only
     QStringList subjects;                  // update only
     QStringList newComponents;             // update only
+    QStringList removedComponents;         // update only
     QStringList warnings;                  // validation + plan
     bool offerBackup = false;
     bool backupExists = false;
     bool offerLegacyClear = false;
+    bool update = false; // lists newComponents instead of every enabled one
 };
 
 struct ReviewChoices {
@@ -33,6 +35,7 @@ struct ReviewSection {
     enum class Kind : quint8 {
         Plain,
         Add,
+        Modify,
         Remove,
         Warning,
     };
@@ -40,6 +43,8 @@ struct ReviewSection {
     QString title;
     QStringList lines;
     Kind kind;
+    QList<Kind> lineKinds = {}; // per line, overriding kind
+    bool toggleable = false;
 };
 
 class ReviewModel {
@@ -65,6 +70,7 @@ public:
 
 private:
     ReviewInput m_input;
+    ReviewSection m_fileChanges;
     QStringList m_removals;
     bool m_backup;
     bool m_clearLegacy;

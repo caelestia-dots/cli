@@ -71,6 +71,7 @@ ftxui::Decorator styleFor(ReviewSection::Kind kind) {
         return ftxui::color(ftxui::Color::Green);
     case ReviewSection::Kind::Remove:
         return ftxui::color(ftxui::Color::Red);
+    case ReviewSection::Kind::Modify:
     case ReviewSection::Kind::Warning:
         return ftxui::color(ftxui::Color::Yellow);
     case ReviewSection::Kind::Plain:
@@ -83,6 +84,8 @@ QString sign(ReviewSection::Kind kind) {
     switch (kind) {
     case ReviewSection::Kind::Add:
         return u"+ "_s;
+    case ReviewSection::Kind::Modify:
+        return u"M "_s;
     case ReviewSection::Kind::Remove:
         return u"- "_s;
     case ReviewSection::Kind::Warning:
@@ -204,19 +207,26 @@ private:
         };
     }
 
+    static void addHeading(QList<Row>& out, const QString& title, const ftxui::Decorator& style) {
+        if (!out.isEmpty())
+            out << heading({}, ftxui::nothing);
+        out << heading(title, style);
+    }
+
     static void addSection(QList<Row>& out, const ReviewSection& section, qsizetype width) {
-        const auto style = styleFor(section.kind);
-        out << heading(section.title, style);
-        for (const auto& line : section.lines)
+        addHeading(out, section.title, styleFor(section.kind));
+        for (qsizetype i = 0; i < section.lines.size(); i++) {
+            const auto kind = section.lineKinds.value(i, section.kind);
             addLine(out,
                 {
-                    .gutter = sign(section.kind),
-                    .text = line,
-                    .gutterStyle = style,
+                    .gutter = sign(kind),
+                    .text = section.lines.at(i),
+                    .gutterStyle = styleFor(kind),
                     .style = ftxui::nothing,
                     .toggle = {},
                 },
                 width);
+        }
     }
 
     void addCheck(QList<Row>& out, bool on, const ftxui::Decorator& onStyle, const QString& text,
@@ -236,11 +246,8 @@ private:
         return { m_model.nothingToDo() ? u"Close"_s : m_options.confirmLabel, u"Change components"_s, u"Abort"_s };
     }
 
-    // only the removable packages section can match the removable list
-    [[nodiscard]] bool toggles(const ReviewSection& section) const { return section.lines == m_model.removable(); }
-
-    [[nodiscard]] bool decides(const ReviewSection& section) const {
-        return toggles(section) || section.kind == ReviewSection::Kind::Warning;
+    [[nodiscard]] static bool decides(const ReviewSection& section) {
+        return section.toggleable || section.kind == ReviewSection::Kind::Warning;
     }
 
     [[nodiscard]] qsizetype& cursor(Pane pane) { return pane == Pane::Changes ? m_changeCursor : m_decisionCursor; }
@@ -266,9 +273,9 @@ private:
         QList<Row> out;
         const auto sections = m_model.sections();
         for (const auto& section : sections) {
-            if (!toggles(section))
+            if (!section.toggleable)
                 continue;
-            out << heading(section.title, styleFor(section.kind));
+            addHeading(out, section.title, styleFor(section.kind));
             for (const auto& line : section.lines)
                 addCheck(out, m_model.removing(line), styleFor(section.kind), line, [this, line] {
                     m_model.toggleRemoval(line);
@@ -277,7 +284,7 @@ private:
 
         const auto accent = ftxui::color(m_theme.accent);
         if (m_model.offersBackup() || m_model.offersLegacyClear())
-            out << heading(u"Options"_s, ftxui::nothing);
+            addHeading(out, u"Options"_s, ftxui::nothing);
         if (m_model.offersBackup())
             addCheck(out, m_model.backup(), accent, u"Back up the current config"_s, [this] {
                 m_model.toggleBackup();
