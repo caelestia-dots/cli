@@ -57,13 +57,14 @@ int decisionsWidth() {
     return std::max(k_minDecisionsWidth, (ftxui::Terminal::Size().dimx - 4) * 2 / 5);
 }
 
-QStringList wrap(const QString& text, qsizetype width) {
+QStringList wrap(const QString& text, qsizetype available) {
+    const auto width = std::max(qsizetype{ 1 }, available);
     QStringList out;
     auto rest = text;
     while (rest.size() > width) {
         auto cut = rest.lastIndexOf(u' ', width);
         if (cut <= 0)
-            cut = std::max(qsizetype{ 1 }, width);
+            cut = width;
         out << rest.left(cut);
         rest = rest.mid(cut).trimmed();
     }

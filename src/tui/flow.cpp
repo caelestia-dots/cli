@@ -5,10 +5,13 @@
 
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
+#include <ftxui/dom/elements.hpp>
+#include <ftxui/screen/terminal.hpp>
 
 #include <cstdio>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "tui/configuremodel.hpp"
@@ -22,6 +25,9 @@ using Qt::StringLiterals::operator""_s;
 namespace caelestia::cli::tui {
 
 namespace {
+
+constexpr int k_minWidth = 60;
+constexpr int k_minHeight = 12;
 
 class Flow {
 public:
@@ -48,6 +54,8 @@ public:
 
     ftxui::Component root() {
         return ftxui::CatchEvent(ftxui::Renderer([this] {
+            if (tooSmall())
+                return tooSmallNotice();
             auto view = current()->Render();
             if (!m_confirmingAbort)
                 return view;
@@ -58,6 +66,8 @@ public:
             });
         }),
             [this](const ftxui::Event& event) {
+                if (tooSmall())
+                    return true;
                 if (!m_confirmingAbort)
                     return current()->OnEvent(event);
                 if (event == ftxui::Event::Character('y') || event == ftxui::Event::Return)
@@ -87,6 +97,25 @@ private:
     bool m_confirmed = false;
     bool m_confirmingAbort = false;
     ReviewChoices m_initialChoices;
+
+    [[nodiscard]] static bool tooSmall() {
+        const auto size = ftxui::Terminal::Size();
+        return size.dimx < k_minWidth || size.dimy < k_minHeight;
+    }
+
+    [[nodiscard]] static ftxui::Element tooSmallNotice() {
+        const auto size = ftxui::Terminal::Size();
+        const auto dimensions = [](int width, int height) {
+            return std::to_string(width) + "x" + std::to_string(height);
+        };
+        return ftxui::vbox({
+                   ftxui::text("Terminal too small") | ftxui::bold | ftxui::color(ftxui::Color::Yellow) |
+                       ftxui::hcenter,
+                   ftxui::text(dimensions(size.dimx, size.dimy) + ", needs " + dimensions(k_minWidth, k_minHeight)) |
+                       ftxui::dim | ftxui::hcenter,
+               }) |
+               ftxui::center;
+    }
 
     [[nodiscard]] bool changed() const {
         return m_configure.config() != m_options.config || (m_review && m_review->choices() != m_initialChoices);
