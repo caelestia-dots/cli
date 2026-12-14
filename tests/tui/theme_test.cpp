@@ -6,6 +6,10 @@
 
 #include "tui/theme.hpp"
 
+using caelestia::cli::tui::page;
+using caelestia::cli::tui::separator;
+using caelestia::cli::tui::Step;
+using Qt::StringLiterals::operator""_s;
 using caelestia::cli::tui::applyTheme;
 using caelestia::cli::tui::scrollable;
 using caelestia::cli::tui::themeFor;
@@ -21,6 +25,18 @@ private slots:
         const auto theme = themeFor(u"linux");
         QVERIFY(theme.ascii);
         QCOMPARE(theme.border, ftxui::LIGHT);
+    }
+
+    // the console draws bright colours with its bold state, which then leaks
+    void linuxConsoleAvoidsBrightColours() {
+        const auto theme = themeFor(u"linux");
+        const auto doc = page(theme, u"Title"_s, Step::Configure,
+            ftxui::hbox({ ftxui::text("a"), separator(theme), ftxui::text("b") }), ftxui::text(""));
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(60), ftxui::Dimension::Fixed(5));
+        ftxui::Render(screen, doc);
+        const auto out = QString::fromStdString(screen.ToString());
+        QVERIFY(out.contains(u"Title"_s));
+        QVERIFY(!out.contains(u"\x1b[9"_s));
     }
 
     void otherTerminalsAreNot() {

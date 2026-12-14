@@ -53,13 +53,13 @@ public:
             return ftxui::dbox({
                 std::move(view),
                 popup(m_theme, "Quit without applying?", { u"Your changes will be lost."_s },
-                    { { "y", "quit" }, { "n", "stay" } }),
+                    { { "Enter", "quit" }, { "Esc", "stay" } }),
             });
         }),
             [this](const ftxui::Event& event) {
                 if (!m_confirmingAbort)
                     return current()->OnEvent(event);
-                if (event == ftxui::Event::Character('y'))
+                if (event == ftxui::Event::Character('y') || event == ftxui::Event::Return)
                     m_app.Exit();
                 else if (event == ftxui::Event::Character('n') || event == ftxui::Event::Escape)
                     m_confirmingAbort = false;
