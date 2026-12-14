@@ -42,6 +42,11 @@ struct Decisions {
     tui::ReviewChoices choices;
 };
 
+struct Migration {
+    dots::Config config;
+    dots::State state;
+};
+
 void printGreeting() {
     const auto lines = tui::installGreeting();
     for (const auto& line : lines)
@@ -72,13 +77,14 @@ std::optional<dots::Manifest> tryManifestAt(const dots::Source& source, const QS
     }
 }
 
-void migrateLegacyState(const dots::legacy::Install& legacyInstall) {
-    output::log(u"Migrating legacy install state..."_s);
+Migration migrateLegacyState(const dots::legacy::Install& legacyInstall) {
     dots::Source source(legacyInstall.source);
     source.ensure();
     const auto manifest = manifestAt(source, source.tip());
-    dots::saveConfig(dots::legacy::migrateConfig(legacyInstall, manifest));
-    dots::saveState(dots::legacy::migrateState(legacyInstall));
+    return {
+        .config = dots::legacy::migrateConfig(legacyInstall, manifest),
+        .state = dots::legacy::migrateState(legacyInstall),
+    };
 }
 
 void waitFor(const std::unique_ptr<packages::Transaction>& transaction) {
@@ -124,14 +130,16 @@ public:
         const auto available = packages::backends(m_mode, QCoreApplication::instance());
         m_backend = available.isEmpty() ? nullptr : available.first();
 
+        std::optional<Migration> migration;
         if (const auto legacyInstall = dots::legacy::detectState())
-            migrateLegacyState(*legacyInstall);
+            migration = migrateLegacyState(*legacyInstall);
+        m_migrationPending = migration.has_value();
 
-        const auto existing = dots::loadConfig();
+        const auto existing = migration ? std::optional(migration->config) : dots::loadConfig();
         m_source = std::make_shared<dots::Source>(existing ? existing->source : dots::SourceSpec{});
         output::log(u"Fetching dots repo..."_s);
         m_source->ensure();
-        m_state = dots::loadState();
+        m_state = migration ? migration->state : dots::loadState();
         m_revision = chooseRevision();
 
         auto decisions = m_interactive ? decideInteractively(initialConfig(existing)) : decideByDefaults(existing);
@@ -140,7 +148,7 @@ public:
             return;
         }
         decisions->plan.packagesToRemove = decisions->choices.packagesToRemove;
-        if (nothingToDo(*decisions, existing)) {
+        if (!m_migrationPending && nothingToDo(*decisions, existing)) {
             output::info(u"Nothing to do."_s);
             return;
         }
@@ -156,6 +164,7 @@ private:
     packages::Backend* m_backend = nullptr;
     std::shared_ptr<dots::Source> m_source;
     dots::State m_state;
+    bool m_migrationPending = false;
     dots::Manifest m_manifest;
     QString m_revision;
     dots::Validation m_validation;
@@ -258,6 +267,10 @@ private:
 
     void apply(Decisions decisions) {
         dots::saveConfig(decisions.config);
+        if (m_migrationPending) {
+            output::log(u"Migrating legacy install state..."_s);
+            dots::saveState(m_state);
+        }
 
         const auto warnings = dots::legacy::dereference(dots::legacy::symlinks(m_legacyDir));
         for (const auto& warning : warnings)
