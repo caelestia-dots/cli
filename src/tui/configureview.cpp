@@ -50,12 +50,14 @@ public:
         });
     }
 
-    bool onEvent(const ftxui::Event& event) {
+    bool onEvent(ftxui::Event event) {
         if (!m_problems.isEmpty()) {
             if (event == ftxui::Event::Return || event == ftxui::Event::Escape || event == ftxui::Event::Character(' '))
                 m_problems.clear();
             return true;
         }
+        if (event.is_mouse())
+            return mouseEvent(event.mouse());
         if (event == ftxui::Event::Character('q')) {
             call(m_options.abort);
             return true;
@@ -106,6 +108,10 @@ private:
     qsizetype m_action = 0;
     qsizetype m_member = 0;
     QStringList m_problems;
+    ScrollState m_groupScroll;
+    ScrollState m_itemScroll;
+    ScrollState m_actionScroll;
+    ClickTracker m_clicks;
 
     [[nodiscard]] Hints keys() const {
         if (m_focus == Focus::Items)
@@ -143,6 +149,15 @@ private:
         return !ConfigureModel::single(group) && group.max > 0 && picks(group) >= group.max;
     }
 
+    [[nodiscard]] bool selectable(const dots::Group& group, qsizetype member) const {
+        return !full(group) || m_model.picked(group.name, group.members.at(member).name);
+    }
+
+    // rows above the members in the items pane
+    [[nodiscard]] static qsizetype headerRows(const dots::Group& group) {
+        return ConfigureModel::limits(group).isEmpty() && ConfigureModel::single(group) ? 0 : 1;
+    }
+
     [[nodiscard]] ftxui::Element progress(const dots::Group& group) const {
         if (ConfigureModel::single(group))
             return ftxui::emptyElement();
@@ -162,9 +177,8 @@ private:
 
     // unpicked members of a full group are skipped; returns from when none is left
     [[nodiscard]] qsizetype nextMember(const dots::Group& group, qsizetype from, qsizetype delta) const {
-        const auto maxed = full(group);
         for (auto i = from + delta; i >= 0 && i < group.members.size(); i += delta) {
-            if (!maxed || m_model.picked(group.name, group.members.at(i).name))
+            if (selectable(group, i))
                 return i;
         }
         return from;
@@ -196,22 +210,23 @@ private:
             ftxui::hbox({ std::move(name), ftxui::text(" "), std::move(status), ftxui::text(" ") }));
     }
 
-    [[nodiscard]] ftxui::Element renderGroups() const {
+    [[nodiscard]] ftxui::Element renderGroups() {
         ftxui::Elements rows;
         const auto& groups = m_model.groups();
         for (qsizetype i = 0; i < groups.size(); i++)
             rows.push_back(
                 menuRow(groups.at(i).displayName(), i == m_group, m_focus == Focus::Groups, status(groups.at(i))));
-        return ftxui::vbox(std::move(rows));
+        return ftxui::vbox(std::move(rows)) | scrollable(m_theme, m_groupScroll);
     }
 
-    [[nodiscard]] ftxui::Element renderActions() const {
+    [[nodiscard]] ftxui::Element renderActions() {
         const auto focused = m_focus == Focus::Actions;
         return ftxui::vbox({
-            menuRow(u"Review"_s, focused && m_action == 0, focused, ftxui::emptyElement()),
-            cursorRow(m_theme, focused && m_action == 1, ftxui::text("Abort") | ftxui::color(ftxui::Color::Red),
-                ftxui::Color::Red),
-        });
+                   menuRow(u"Review"_s, focused && m_action == 0, focused, ftxui::emptyElement()),
+                   cursorRow(m_theme, focused && m_action == 1, ftxui::text("Abort") | ftxui::color(ftxui::Color::Red),
+                       ftxui::Color::Red),
+               }) |
+               scrollable(m_theme, m_actionScroll);
     }
 
     [[nodiscard]] const std::string& marker(bool single, bool on) const {
@@ -220,17 +235,16 @@ private:
         return on ? m_theme.checkOn : m_theme.checkOff;
     }
 
-    [[nodiscard]] ftxui::Element renderItems() const {
+    [[nodiscard]] ftxui::Element renderItems() {
         const auto* group = currentGroup();
         if (group == nullptr)
             return ftxui::emptyElement();
 
         ftxui::Elements rows;
-        const auto limits = ConfigureModel::limits(*group);
         const auto single = ConfigureModel::single(*group);
-        if (!limits.isEmpty() || !single)
+        if (headerRows(*group) > 0)
             rows.push_back(ftxui::hbox({
-                ftxui::text(" " + limits.toStdString()) | ftxui::dim,
+                ftxui::text(" " + ConfigureModel::limits(*group).toStdString()) | ftxui::dim,
                 ftxui::filler(),
                 progress(*group),
             }));
@@ -249,7 +263,7 @@ private:
                 line = line | ftxui::dim;
             rows.push_back(cursorRow(m_theme, m_focus == Focus::Items && i == m_member, std::move(line)));
         }
-        return ftxui::vbox(std::move(rows));
+        return ftxui::vbox(std::move(rows)) | scrollable(m_theme, m_itemScroll);
     }
 
     static void call(const std::function<void()>& fn) {
@@ -262,7 +276,7 @@ private:
             const auto* group = currentGroup();
             if (group == nullptr || group->members.isEmpty())
                 return false;
-            m_member = std::max(qsizetype{ 0 }, nextMember(*group, -1, 1));
+            selectMember(*group, std::max(qsizetype{ 0 }, nextMember(*group, -1, 1)));
         }
         m_focus = pane;
         return true;
@@ -278,6 +292,17 @@ private:
         }
     }
 
+    void selectGroup(qsizetype group) {
+        if (group != m_group)
+            m_itemScroll.reveal(0);
+        m_group = group;
+    }
+
+    void selectMember(const dots::Group& group, qsizetype member) {
+        m_member = member;
+        m_itemScroll.reveal(member + headerRows(group));
+    }
+
     void activateAction() {
         if (m_action == 1)
             call(m_options.abort);
@@ -289,9 +314,11 @@ private:
 
     bool groupsEvent(const ftxui::Event& event) {
         if (event == ftxui::Event::ArrowDown) {
-            m_group = std::min(m_group + 1, std::max(qsizetype{ 0 }, groupCount() - 1));
+            selectGroup(std::min(m_group + 1, std::max(qsizetype{ 0 }, groupCount() - 1)));
+            m_groupScroll.reveal(m_group);
         } else if (event == ftxui::Event::ArrowUp) {
-            m_group = std::max(qsizetype{ 0 }, m_group - 1);
+            selectGroup(std::max(qsizetype{ 0 }, m_group - 1));
+            m_groupScroll.reveal(m_group);
         } else if (event == ftxui::Event::Return) {
             focus(Focus::Items);
         } else {
@@ -318,15 +345,71 @@ private:
         if (event == ftxui::Event::Escape) {
             m_focus = Focus::Groups;
         } else if (event == ftxui::Event::ArrowDown) {
-            m_member = nextMember(*group, m_member, 1);
+            selectMember(*group, nextMember(*group, m_member, 1));
         } else if (event == ftxui::Event::ArrowUp) {
-            m_member = nextMember(*group, m_member, -1);
+            selectMember(*group, nextMember(*group, m_member, -1));
         } else if (event == ftxui::Event::Character(' ') || event == ftxui::Event::Return) {
             m_model.toggle(group->name, group->members.at(m_member).name);
         } else {
             return false;
         }
         return true;
+    }
+
+    bool mouseEvent(const ftxui::Mouse& mouse) {
+        if (m_groupScroll.wheel(mouse) || m_itemScroll.wheel(mouse) || m_actionScroll.wheel(mouse))
+            return true;
+        const auto click = m_clicks.classify(mouse);
+        if (click == Click::None)
+            return false;
+        if (const auto group = m_groupScroll.rowAt(mouse))
+            clickGroup(*group, click);
+        else if (const auto item = m_itemScroll.rowAt(mouse))
+            clickItem(*item, click);
+        else if (const auto action = m_actionScroll.rowAt(mouse))
+            clickAction(*action, click);
+        else
+            return false;
+        return true;
+    }
+
+    void clickGroup(qsizetype row, Click click) {
+        const auto hit = row < groupCount();
+        if (groupCount() == 0 || (click == Click::Double && !hit))
+            return;
+        selectGroup(std::min(row, groupCount() - 1));
+        m_focus = Focus::Groups;
+        if (click == Click::Double)
+            focus(Focus::Items);
+    }
+
+    void clickItem(qsizetype row, Click click) {
+        const auto* group = currentGroup();
+        if (group == nullptr)
+            return;
+        const auto member = row - headerRows(*group);
+        const auto accepts = [&](qsizetype i) {
+            return selectable(*group, i);
+        };
+        const auto hit = member >= 0 && member < group->members.size() && accepts(member);
+        if (click == Click::Double && !hit)
+            return;
+        const auto target = nearestSelectable(member, group->members.size(), accepts);
+        if (target < 0)
+            return;
+        m_focus = Focus::Items;
+        m_member = target;
+        if (click == Click::Double)
+            m_model.toggle(group->name, group->members.at(target).name);
+    }
+
+    void clickAction(qsizetype row, Click click) {
+        if (row > 1)
+            return;
+        m_focus = Focus::Actions;
+        m_action = row;
+        if (click == Click::Double)
+            activateAction();
     }
 };
 
@@ -337,8 +420,8 @@ ftxui::Component configureView(ConfigureModel& model, const Theme& theme, Config
     return ftxui::CatchEvent(ftxui::Renderer([view] {
         return view->render();
     }),
-        [view](const ftxui::Event& event) {
-            return view->onEvent(event);
+        [view](ftxui::Event event) {
+            return view->onEvent(std::move(event));
         });
 }
 

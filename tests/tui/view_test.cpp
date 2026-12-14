@@ -85,6 +85,33 @@ private:
             QVERIFY(component->OnEvent(event));
     }
 
+    static void mouse(const ftxui::Component& component, ftxui::Mouse::Button button, QPoint at) {
+        component->OnEvent(Event::Mouse("", ftxui::Mouse{ .button = button, .x = at.x(), .y = at.y() }));
+    }
+
+    static void click(const ftxui::Component& component, const QString& text, int times = 1) {
+        const auto at = locate(component, text);
+        QVERIFY2(at.y() >= 0, qPrintable(text));
+        for (int i = 0; i < times; i++)
+            mouse(component, ftxui::Mouse::Left, at);
+    }
+
+    [[nodiscard]] static QPoint locate(const ftxui::Component& component, const QString& text) {
+        const auto lines = render(component);
+        for (qsizetype y = 0; y < lines.size(); y++) {
+            if (const auto x = lines.at(y).indexOf(text); x >= 0)
+                return { static_cast<int>(x), static_cast<int>(y) };
+        }
+        return { -1, -1 };
+    }
+
+    [[nodiscard]] static ReviewInput longReview() {
+        ReviewInput input;
+        for (int i = 0; i < 60; i++)
+            input.plan.place << caelestia::dots::FileChange{ .repoPath = u"f"_s, .dest = u"/home/u/file%1"_s.arg(i) };
+        return input;
+    }
+
     [[nodiscard]] static ReviewInput sample() {
         ReviewInput input;
         input.plan.enabled = { u"shell"_s };
@@ -575,10 +602,7 @@ name = "c"
     }
 
     void longReviewFitsHeight() {
-        ReviewInput input;
-        for (int i = 0; i < 60; i++)
-            input.plan.place << caelestia::dots::FileChange{ .repoPath = u"f"_s, .dest = u"/home/u/file%1"_s.arg(i) };
-        ReviewModel model(input);
+        ReviewModel model(longReview());
         for (const auto& theme : { m_theme, themeFor(u"xterm") }) {
             const auto view = reviewView(model, theme, { .confirmLabel = u"Install"_s });
             const auto lines = render(view);
@@ -593,6 +617,165 @@ name = "c"
             const auto after = render(view);
             QVERIFY(after.constLast().contains(u"q abort"_s));
         }
+    }
+
+    void reviewWheelScrollsHoveredPaneWithoutMovingCursor() {
+        ReviewModel model(longReview());
+        const auto view = reviewView(model, m_theme, { .confirmLabel = u"Install"_s });
+        const auto over = locate(view, u"file0 "_s);
+
+        mouse(view, ftxui::Mouse::WheelDown, over);
+        QVERIFY(!shows(view, u"file0 "_s));
+        QVERIFY(!shows(view, u">+"_s));
+        QCOMPARE(locate(view, u"file2 "_s).y(), over.y() - 1);
+
+        mouse(view, ftxui::Mouse::WheelDown, locate(view, u"Install"_s));
+        QCOMPARE(locate(view, u"file2 "_s).y(), over.y() - 1);
+
+        press(view, Event::ArrowDown);
+        QVERIFY(shows(view, u"file0 "_s));
+        QVERIFY(shows(view, u">+ /home/u/file1 "_s));
+
+        mouse(view, ftxui::Mouse::WheelDown, over);
+        mouse(view, ftxui::Mouse::WheelUp, over);
+        mouse(view, ftxui::Mouse::WheelUp, over);
+        QVERIFY(shows(view, u"file0 "_s));
+    }
+
+    void reviewCursorKeepsGapFromEdges() {
+        ReviewModel model(longReview());
+        const auto view = reviewView(model, m_theme, { .confirmLabel = u"Install"_s });
+
+        press(view, Event::ArrowDown, 30);
+        auto lines = render(view);
+        auto y = locate(view, u">+ /home/u/file30 "_s).y();
+        QVERIFY(y >= 0);
+        QVERIFY(lines.at(y + 2).contains(u"file32 "_s));
+        QVERIFY(!lines.at(y + 3).contains(u"file"_s));
+
+        press(view, Event::ArrowDown);
+        QCOMPARE(locate(view, u">+ /home/u/file31 "_s).y(), y);
+
+        press(view, Event::ArrowUp, 17);
+        lines = render(view);
+        y = locate(view, u">+ /home/u/file14 "_s).y();
+        QVERIFY(y >= 0);
+        QVERIFY(lines.at(y - 2).contains(u"file12 "_s));
+        QVERIFY(!lines.at(y - 3).contains(u"file"_s));
+    }
+
+    void reviewClicksMoveCursorAndDoubleClicksAct() {
+        ReviewModel model(sample());
+        const auto view = reviewView(model, m_theme, { .confirmLabel = u"Install"_s });
+        QVERIFY(shows(view, u">[x] old "_s));
+
+        click(view, u"[x] older"_s);
+        QVERIFY(shows(view, u">[x] older"_s));
+        QVERIFY(model.removing(u"older"_s));
+
+        click(view, u"foot"_s);
+        QVERIFY(shows(view, u">+ foot"_s));
+        QVERIFY(!shows(view, u">[x]"_s));
+
+        click(view, u"Options"_s);
+        QVERIFY(shows(view, u">[x] Back up"_s));
+        click(view, u"Packages to remove"_s);
+        QVERIFY(shows(view, u">[x] old "_s));
+
+        click(view, u"Options"_s, 2);
+        QVERIFY(model.backup());
+        click(view, u"[x] older"_s, 2);
+        QVERIFY(!model.removing(u"older"_s));
+        QVERIFY(shows(view, u">[ ] older"_s));
+    }
+
+    void reviewDoubleClickRunsAction() {
+        ReviewModel model(sample());
+        int confirmed = 0;
+        int aborted = 0;
+        const auto view = reviewView(model, m_theme,
+            {
+                .confirmLabel = u"Install"_s,
+                .confirm =
+                    [&] {
+                        confirmed++;
+                    },
+                .abort =
+                    [&] {
+                        aborted++;
+                    },
+            });
+
+        click(view, u"Abort"_s);
+        QVERIFY(shows(view, u">Abort"_s));
+        QCOMPARE(aborted, 0);
+        click(view, u"Install"_s, 2);
+        QCOMPARE(confirmed, 1);
+        QCOMPARE(aborted, 0);
+    }
+
+    void configureClicksMoveCursorAndDoubleClicksAct() {
+        ConfigureModel model(m_manifest, initial());
+        int aborted = 0;
+        const auto view = configureView(model, m_theme,
+            {
+                .abort =
+                    [&] {
+                        aborted++;
+                    },
+            });
+
+        click(view, u"browser"_s);
+        QVERIFY(shows(view, u">browser"_s));
+        QVERIFY(shows(view, u"[ ] zen"_s));
+
+        click(view, u"[ ] zen"_s);
+        QVERIFY(shows(view, u">[ ] zen"_s));
+        QVERIFY(!model.picked(u"browser"_s, u"zen"_s));
+        click(view, u"picked"_s);
+        QVERIFY(shows(view, u">[x] firefox"_s));
+        click(view, u"picked"_s, 2);
+        QVERIFY(model.picked(u"browser"_s, u"firefox"_s));
+        click(view, u"[ ] zen"_s, 2);
+        QVERIFY(model.picked(u"browser"_s, u"zen"_s));
+
+        click(view, u"aur_helper"_s, 2);
+        QVERIFY(shows(view, u">(*) paru"_s));
+
+        click(view, u"Abort"_s);
+        QVERIFY(shows(view, u">Abort"_s));
+        QCOMPARE(aborted, 0);
+        QTest::qWait(450);
+        click(view, u"Abort"_s);
+        QCOMPARE(aborted, 0);
+        click(view, u"Abort"_s);
+        QCOMPARE(aborted, 1);
+    }
+
+    void configureClickSkipsUnpickedWhenGroupIsFull() {
+        const auto manifest = caelestia::dots::parseManifest(QString::fromUtf8(R"(
+version = 1
+
+[[groups]]
+name = "extras"
+max = 2
+[[groups.members]]
+name = "a"
+[[groups.members]]
+name = "b"
+[[groups.members]]
+name = "c"
+)"));
+        Config config;
+        config.groups[u"extras"_s] = { u"b"_s, u"c"_s };
+        ConfigureModel model(manifest, config);
+        const auto view = configureView(model, m_theme, {});
+
+        click(view, u"[x] c"_s);
+        QVERIFY(shows(view, u">[x] c"_s));
+        click(view, u"[ ] a"_s, 2);
+        QVERIFY(shows(view, u">[x] b"_s));
+        QVERIFY(!model.picked(u"extras"_s, u"a"_s));
     }
 };
 

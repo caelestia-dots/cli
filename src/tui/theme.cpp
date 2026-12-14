@@ -1,9 +1,106 @@
 #include "theme.hpp"
 
+#include <ftxui/dom/node.hpp>
+#include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/terminal.hpp>
+#include <ftxui/util/autoreset.hpp>
 #include <unistd.h>
 
+#include <algorithm>
+#include <memory>
+
 namespace caelestia::cli::tui {
+
+namespace {
+
+constexpr int k_revealGap = 2;
+constexpr int k_wheelRows = 3;
+constexpr std::chrono::milliseconds k_doubleClick{ 400 };
+
+class ScrollFrame : public ftxui::Node {
+public:
+    ScrollFrame(ftxui::Element child, ScrollState& state)
+        : Node({ std::move(child) })
+        , m_state(state) {}
+
+    void ComputeRequirement() override {
+        Node::ComputeRequirement();
+        requirement_ = children_.front()->requirement();
+    }
+
+    void SetBox(ftxui::Box box) override {
+        Node::SetBox(box);
+        m_state.layout(box, requirement_.min_y);
+        auto inner = box;
+        inner.y_min = box.y_min - m_state.offset();
+        inner.y_max = inner.y_min + std::max(requirement_.min_y, box.y_max - box.y_min + 1) - 1;
+        children_.front()->SetBox(inner);
+    }
+
+    void Render(ftxui::Screen& screen) override {
+        const ftxui::AutoReset<ftxui::Box> stencil(&screen.stencil, ftxui::Box::Intersection(box_, screen.stencil));
+        children_.front()->Render(screen);
+    }
+
+private:
+    ScrollState& m_state;
+};
+
+} // namespace
+
+void ScrollState::reveal(qsizetype row) {
+    m_reveal = static_cast<int>(row);
+}
+
+bool ScrollState::wheel(const ftxui::Mouse& mouse) {
+    const auto up = mouse.button == ftxui::Mouse::WheelUp;
+    if ((!up && mouse.button != ftxui::Mouse::WheelDown) || !m_box.Contain(mouse.x, mouse.y))
+        return false;
+    m_offset = std::clamp(m_offset + (up ? -k_wheelRows : k_wheelRows), 0, std::max(0, m_rows - height()));
+    return true;
+}
+
+std::optional<qsizetype> ScrollState::rowAt(const ftxui::Mouse& mouse) const {
+    if (!m_box.Contain(mouse.x, mouse.y))
+        return std::nullopt;
+    return m_offset + mouse.y - m_box.y_min;
+}
+
+void ScrollState::layout(const ftxui::Box& box, int rows) {
+    m_box = box;
+    m_rows = rows;
+    if (m_reveal) {
+        const auto visible = std::max(1, height());
+        const auto gap = std::min(k_revealGap, (visible - 1) / 2);
+        m_offset = std::clamp(m_offset, *m_reveal + gap - visible + 1, *m_reveal - gap);
+        m_reveal.reset();
+    }
+    m_offset = std::clamp(m_offset, 0, std::max(0, m_rows - height()));
+}
+
+Click ClickTracker::classify(const ftxui::Mouse& mouse) {
+    if (mouse.button != ftxui::Mouse::Left || mouse.motion != ftxui::Mouse::Pressed)
+        return Click::None;
+    const auto now = std::chrono::steady_clock::now();
+    const auto repeat = m_last && now - *m_last <= k_doubleClick && mouse.x == m_x && mouse.y == m_y;
+    m_last = repeat ? std::nullopt : std::optional(now);
+    m_x = mouse.x;
+    m_y = mouse.y;
+    return repeat ? Click::Double : Click::Single;
+}
+
+qsizetype nearestSelectable(qsizetype from, qsizetype count, const std::function<bool(qsizetype)>& selectable) {
+    const auto valid = [&](qsizetype i) {
+        return i >= 0 && i < count && selectable(i);
+    };
+    for (qsizetype distance = 0; distance <= std::max(from, count); distance++) {
+        if (valid(from + distance))
+            return from + distance;
+        if (valid(from - distance))
+            return from - distance;
+    }
+    return -1;
+}
 
 Theme themeFor(QStringView term) {
     if (term == u"linux")
@@ -29,10 +126,13 @@ void applyTheme(const Theme& theme) {
     ftxui::Terminal::SetQuirks(quirks);
 }
 
-ftxui::Decorator scrollable(const Theme& theme) {
+ftxui::Decorator scrollable(const Theme& theme, ScrollState& state) {
+    ftxui::Decorator frame = [&state](ftxui::Element child) -> ftxui::Element {
+        return std::make_shared<ScrollFrame>(std::move(child), state);
+    };
     if (theme.ascii)
-        return ftxui::yframe;
-    return ftxui::Decorator(ftxui::vscroll_indicator) | ftxui::yframe;
+        return frame;
+    return ftxui::Decorator(ftxui::vscroll_indicator) | frame;
 }
 
 bool interactive(bool noConfirm) {
