@@ -9,6 +9,8 @@
 #include <ftxui/component/loop.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/terminal.hpp>
+#include <poll.h>
+#include <unistd.h>
 
 #include <chrono>
 #include <cstdio>
@@ -63,11 +65,22 @@ public:
         };
         if (m_options.splash) {
             SplashActions actions{
-                .begin = begin,
+                // the splash finishes from OnAnimation, where the host is iterating its children
+                .begin =
+                    [this, begin] {
+                        m_app.Post([this, begin] {
+                            begin();
+                            m_app.PostEvent(ftxui::Event::Custom);
+                        });
+                    },
                 .quit = quit,
                 .settled =
                     [this] {
                         m_splashSettled = true;
+                    },
+                .exiting =
+                    [this] {
+                        m_splashSettled = false;
                     },
             };
             m_intro.push_back(splashView(m_theme, std::move(actions)));
@@ -208,6 +221,16 @@ private:
 
 constexpr std::chrono::milliseconds k_idleFrameInterval{ 100 };
 
+// input ends the wait early so a keypress is not held back by the idle frame rate
+void waitForIdleFrame() {
+    if (isatty(STDIN_FILENO) == 0) {
+        std::this_thread::sleep_for(k_idleFrameInterval);
+        return;
+    }
+    pollfd input{ .fd = STDIN_FILENO, .events = POLLIN, .revents = 0 };
+    poll(&input, 1, static_cast<int>(k_idleFrameInterval.count()));
+}
+
 } // namespace
 
 std::optional<FlowResult> runFlow(const FlowOptions& options) {
@@ -229,12 +252,13 @@ std::optional<FlowResult> runFlow(const FlowOptions& options) {
     pointer("\033]22;default\033\\");
     ftxui::Loop loop(&app, flow.root());
     while (!loop.HasQuitted()) {
-        if (flow.idlingOnSplash()) {
-            loop.RunOnce();
-            std::this_thread::sleep_for(k_idleFrameInterval);
-        } else {
+        if (!flow.idlingOnSplash()) {
             loop.RunOnceBlocking();
+            continue;
         }
+        loop.RunOnce();
+        if (flow.idlingOnSplash())
+            waitForIdleFrame();
     }
     pointer("\033]22;\033\\");
     return flow.result();

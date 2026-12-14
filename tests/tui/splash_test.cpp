@@ -13,8 +13,10 @@
 #include <vector>
 
 #include "tui/splash.hpp"
+#include "tui/splashtimeline.hpp"
 #include "tui/theme.hpp"
 
+using caelestia::cli::tui::k_exitDuration;
 using caelestia::cli::tui::SplashActions;
 using caelestia::cli::tui::splashView;
 using caelestia::cli::tui::themeFor;
@@ -52,6 +54,11 @@ private:
     void advance(int ms) {
         ftxui::animation::Params params{ std::chrono::milliseconds(ms) };
         m_view->OnAnimation(params);
+    }
+
+    void finishExit() {
+        advance(0);
+        advance(static_cast<int>(k_exitDuration.count()));
     }
 
     [[nodiscard]] std::string draw(int cols, int rows) const {
@@ -163,14 +170,81 @@ private slots:
         }
     }
 
-    void keyBegins() {
+    void keyBeginsAfterExitTimedFromNextFrame() {
         QVERIFY(m_view->OnEvent(Event::Character('x')));
+        QCOMPARE(m_begins, 0);
+        advance(100);
+        advance(static_cast<int>(k_exitDuration.count()) - 1);
+        QCOMPARE(m_begins, 0);
+        advance(1);
+        QCOMPARE(m_begins, 1);
+        advance(1000);
         QCOMPARE(m_begins, 1);
         QCOMPARE(m_quits, 0);
     }
 
+    void secondKeySkipsExit() {
+        QVERIFY(m_view->OnEvent(Event::Character('x')));
+        QVERIFY(m_view->OnEvent(Event::Character('x')));
+        QCOMPARE(m_begins, 1);
+        QVERIFY(m_view->OnEvent(Event::Character('x')));
+        finishExit();
+        QCOMPARE(m_begins, 1);
+    }
+
+    void exitCollapses() {
+        advance(3000);
+        QVERIFY(m_view->OnEvent(Event::Return));
+        advance(100);
+        QVERIFY(!has(draw(80, 24), k_prompt));
+        QVERIFY(has(draw(80, 24), k_lastRow));
+        advance(100);
+        QVERIFY(!has(draw(80, 24), k_lastRow));
+        QVERIFY(draw(80, 24).find_first_of("@%#*") != std::string::npos);
+        advance(90);
+        QVERIFY(!has(draw(80, 24), R"(\____/)"));
+        advance(110);
+        QCOMPARE(draw(80, 24).find_first_not_of(" \r\n"), std::string::npos);
+    }
+
+    void quitDuringExit() {
+        QVERIFY(m_view->OnEvent(Event::Return));
+        QVERIFY(m_view->OnEvent(Event::Escape));
+        QCOMPARE(m_quits, 1);
+        QCOMPARE(m_begins, 0);
+    }
+
+    void exitingFiresOnceAndStopsSettling() {
+        int settled = 0;
+        int exiting = 0;
+        SplashActions actions{
+            .begin =
+                [] {
+                },
+            .quit =
+                [] {
+                },
+            .settled =
+                [&settled] {
+                    settled++;
+                },
+            .exiting =
+                [&exiting] {
+                    exiting++;
+                },
+        };
+        m_view = splashView(themeFor(u"linux"), std::move(actions));
+        advance(2500);
+        QVERIFY(m_view->OnEvent(Event::Return));
+        QVERIFY(m_view->OnEvent(Event::Return));
+        advance(1000);
+        QCOMPARE(exiting, 1);
+        QCOMPARE(settled, 0);
+    }
+
     void specialKeyBegins() {
         QVERIFY(m_view->OnEvent(Event::ArrowDown));
+        finishExit();
         QCOMPARE(m_begins, 1);
         QCOMPARE(m_quits, 0);
     }
@@ -194,11 +268,13 @@ private slots:
 
     void returnBegins() {
         QVERIFY(m_view->OnEvent(Event::Return));
+        finishExit();
         QCOMPARE(m_begins, 1);
     }
 
     void clickBegins() {
         QVERIFY(m_view->OnEvent(Event::Mouse("", mouse(ftxui::Mouse::Left, ftxui::Mouse::Pressed))));
+        finishExit();
         QCOMPARE(m_begins, 1);
     }
 
