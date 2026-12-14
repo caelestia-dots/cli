@@ -25,6 +25,8 @@ struct ReviewChoices {
     QStringList packagesToRemove;
     bool backup = false;
     bool clearLegacy = false;
+
+    bool operator==(const ReviewChoices&) const = default;
 };
 
 struct ReviewSection {

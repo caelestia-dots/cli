@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <stdexcept>
+#include <utility>
 
 #include "tui/configuremodel.hpp"
 #include "tui/configureview.hpp"
@@ -15,15 +16,17 @@
 #include "tui/reviewview.hpp"
 #include "tui/theme.hpp"
 
+using Qt::StringLiterals::operator""_s;
+
 namespace caelestia::cli::tui {
 
 namespace {
 
 class Flow {
 public:
-    Flow(const FlowOptions& options, const Theme& theme, ftxui::App& app)
+    Flow(const FlowOptions& options, Theme theme, ftxui::App& app)
         : m_options(options)
-        , m_theme(theme)
+        , m_theme(std::move(theme))
         , m_app(app)
         , m_configure(*options.manifest, options.config, options.newMembers) {
         m_configureView = configureView(m_configure, m_theme,
@@ -35,7 +38,7 @@ public:
                     },
                 .abort =
                     [this] {
-                        m_app.Exit();
+                        abort();
                     },
             });
         if (m_options.start == FlowOptions::Start::Review)
@@ -44,10 +47,23 @@ public:
 
     ftxui::Component root() {
         return ftxui::CatchEvent(ftxui::Renderer([this] {
-            return current()->Render();
+            auto view = current()->Render();
+            if (!m_confirmingAbort)
+                return view;
+            return ftxui::dbox({
+                std::move(view),
+                popup(m_theme, "Quit without applying?", { u"Your changes will be lost."_s },
+                    { { "y", "quit" }, { "n", "stay" } }),
+            });
         }),
             [this](const ftxui::Event& event) {
-                return current()->OnEvent(event);
+                if (!m_confirmingAbort)
+                    return current()->OnEvent(event);
+                if (event == ftxui::Event::Character('y'))
+                    m_app.Exit();
+                else if (event == ftxui::Event::Character('n') || event == ftxui::Event::Escape)
+                    m_confirmingAbort = false;
+                return true;
             });
     }
 
@@ -68,6 +84,19 @@ private:
     ftxui::Component m_reviewView;
     bool m_inReview = false;
     bool m_confirmed = false;
+    bool m_confirmingAbort = false;
+    ReviewChoices m_initialChoices;
+
+    [[nodiscard]] bool changed() const {
+        return m_configure.config() != m_options.config || (m_review && m_review->choices() != m_initialChoices);
+    }
+
+    void abort() {
+        if (changed())
+            m_confirmingAbort = true;
+        else
+            m_app.Exit();
+    }
 
     [[nodiscard]] const ftxui::Component& current() const { return m_inReview ? m_reviewView : m_configureView; }
 
@@ -75,6 +104,7 @@ private:
         m_reviewView = nullptr;
         m_input = m_options.review(m_configure.config());
         m_review.emplace(m_input);
+        m_initialChoices = m_review->choices();
         m_reviewView = reviewView(*m_review, m_theme,
             {
                 .title = m_options.title,
@@ -90,7 +120,7 @@ private:
                     },
                 .abort =
                     [this] {
-                        m_app.Exit();
+                        abort();
                     },
             });
         m_inReview = true;
