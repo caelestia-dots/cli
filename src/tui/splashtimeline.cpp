@@ -16,6 +16,7 @@ constexpr int k_wordmarkLetterMs = 60;
 constexpr int k_promptStartMs = static_cast<int>(k_promptStart.count());
 constexpr int k_promptPeriodMs = 1000;
 constexpr int k_idleStartMs = 2500;
+constexpr int k_idleStepMs = 500;
 constexpr int k_starStartMs[] = { 1100, 1250, 1400 };
 
 struct Segment {
@@ -33,7 +34,7 @@ struct Idle {
 constexpr Idle k_idle[] = {
     { .halfPeriodMs = 5000, .yTarget = -5, .scaleTarget = 1.08 },
     { .halfPeriodMs = 6000, .yTarget = 5, .scaleTarget = 1.12 },
-    { .halfPeriodMs = 5600, .yTarget = -5, .scaleTarget = 1.08 },
+    { .halfPeriodMs = 5500, .yTarget = -5, .scaleTarget = 1.08 },
 };
 
 double outCubic(double t) {
@@ -81,7 +82,8 @@ StarState starStateAt(std::size_t index, int elapsedMs) {
 
     if (elapsedMs >= k_idleStartMs) {
         const Idle& idle = k_idle[index];
-        const int phase = (elapsedMs - k_idleStartMs) % (2 * idle.halfPeriodMs);
+        const int idleMs = (elapsedMs - k_idleStartMs) / k_idleStepMs * k_idleStepMs;
+        const int phase = idleMs % (2 * idle.halfPeriodMs);
         const double fraction =
             static_cast<double>(phase < idle.halfPeriodMs ? phase : 2 * idle.halfPeriodMs - phase) / idle.halfPeriodMs;
         const double eased = inOutQuad(fraction);

@@ -64,10 +64,20 @@ private slots:
         QCOMPARE_NEAR(logoStateAt(7500ms).stars[0].scale, 1.08);
         QCOMPARE_NEAR(logoStateAt(8500ms).stars[1].yOffset, 5.0);
         QCOMPARE_NEAR(logoStateAt(8500ms).stars[1].scale, 1.12);
-        QCOMPARE_NEAR(logoStateAt(8100ms).stars[2].yOffset, -5.0);
-        QCOMPARE_NEAR(logoStateAt(8100ms).stars[2].scale, 1.08);
+        QCOMPARE_NEAR(logoStateAt(8000ms).stars[2].yOffset, -5.0);
+        QCOMPARE_NEAR(logoStateAt(8000ms).stars[2].scale, 1.08);
         QCOMPARE_NEAR(logoStateAt(12500ms).stars[0].yOffset, 0.0);
         QCOMPARE_NEAR(logoStateAt(12500ms).stars[0].scale, 1.0);
+    }
+
+    void starsIdleStepped() {
+        const auto held = logoStateAt(3000ms);
+        const auto before = logoStateAt(3499ms);
+        for (std::size_t i = 0; i < held.stars.size(); i++) {
+            QCOMPARE_NEAR(before.stars[i].yOffset, held.stars[i].yOffset);
+            QCOMPARE_NEAR(before.stars[i].scale, held.stars[i].scale);
+        }
+        QVERIFY(qAbs(logoStateAt(3500ms).stars[0].yOffset - held.stars[0].yOffset) > k_tolerance);
     }
 
     void wordmarkLetters() {
