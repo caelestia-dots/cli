@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string>
 #include <utility>
 
 using Qt::StringLiterals::operator""_s;
@@ -17,31 +18,37 @@ constexpr int k_menuWidth = 24;
 
 class ConfigureView {
 public:
-    ConfigureView(ConfigureModel& model, const Theme& theme, ConfigureViewOptions options)
+    ConfigureView(ConfigureModel& model, Theme theme, ConfigureViewOptions options)
         : m_model(model)
-        , m_theme(theme)
+        , m_theme(std::move(theme))
         , m_options(std::move(options)) {}
 
     ftxui::Element render() {
         const auto problems = m_model.problems();
-        auto hint = problems.isEmpty()
-                        ? ftxui::text(" Up/Down move  Enter/Right open  Space toggle  Esc back  q abort") | ftxui::dim
-                        : ftxui::text(" " + problems.join(u"; "_s).toStdString()) | ftxui::color(ftxui::Color::Red);
+        auto footer =
+            problems.isEmpty()
+                ? hints(
+                      m_inPane
+                          ? Hints{ { "Up/Down", "move" }, { "Space", "toggle" }, { "Esc", "back" }, { "r", "review" } }
+                          : Hints{ { "Up/Down", "move" }, { "Enter", "open" }, { "r", "review" }, { "q", "abort" } })
+                : ftxui::text(" " + problems.join(u"; "_s).toStdString()) | ftxui::color(ftxui::Color::Red);
 
-        auto frame = ftxui::vbox({
-                         ftxui::text(" " + m_options.title.toStdString()) | ftxui::bold,
-                         ftxui::separatorStyled(m_theme.border),
-                         ftxui::hbox({
-                             renderMenu() | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, k_menuWidth),
-                             ftxui::separatorStyled(m_theme.border),
-                             renderPane() | ftxui::flex,
-                         }) | ftxui::flex,
-                     }) |
-                     ftxui::borderStyled(m_theme.border);
-        return ftxui::vbox({ std::move(frame) | ftxui::flex, std::move(hint) });
+        auto body = ftxui::hbox({
+            renderMenu() | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, k_menuWidth),
+            separator(m_theme),
+            renderPane() | ftxui::flex,
+        });
+        return page(m_theme, m_options.title, Step::Configure, std::move(body), std::move(footer));
     }
 
-    bool onEvent(const ftxui::Event& event) { return m_inPane ? paneEvent(event) : menuEvent(event); }
+    bool onEvent(const ftxui::Event& event) {
+        if (event == ftxui::Event::Character('r')) {
+            m_inPane = false;
+            m_menu = groupCount();
+            return true;
+        }
+        return m_inPane ? paneEvent(event) : menuEvent(event);
+    }
 
 private:
     ConfigureModel& m_model;
@@ -59,28 +66,50 @@ private:
         return m_menu < groupCount() ? &m_model.groups().at(m_menu) : nullptr;
     }
 
-    static QString marker(bool single, bool on) {
-        if (single)
-            return on ? u"(*) "_s : u"( ) "_s;
-        return on ? u"[x] "_s : u"[ ] "_s;
+    [[nodiscard]] ftxui::Element status(const dots::Group& group) const {
+        const auto count = m_model.config().groups.value(group.name).size();
+        const auto valid = count >= group.min && (group.max == 0 || count <= group.max);
+        auto counter = ftxui::text(u"%1/%2"_s.arg(count).arg(group.members.size()).toStdString()) |
+                       (valid ? ftxui::Decorator(ftxui::dim) : ftxui::color(ftxui::Color::Red));
+
+        const auto fresh = std::ranges::any_of(group.members, [&](const dots::Component& member) {
+            return m_model.isNew(group.name, member.name);
+        });
+        if (!fresh)
+            return counter;
+        return ftxui::hbox({
+            ftxui::text(m_theme.badge + " ") | ftxui::color(ftxui::Color::Yellow),
+            std::move(counter),
+        });
     }
 
-    static ftxui::Element row(const QString& text, bool selected, bool focused) {
-        auto line = ftxui::text(" " + text.toStdString());
+    [[nodiscard]] ftxui::Element menuRow(const QString& label, qsizetype index, ftxui::Element status) const {
+        const auto selected = index == m_menu;
+        auto name = ftxui::text(label.toStdString()) | ftxui::flex;
         if (selected)
-            return line | (focused ? ftxui::inverted : ftxui::bold);
-        return line;
+            name = name | ftxui::color(m_theme.accent);
+        auto line = cursorRow(m_theme, selected && !m_inPane,
+            ftxui::hbox({ std::move(name), ftxui::text(" "), std::move(status), ftxui::text(" ") }));
+        if (!m_inPane)
+            return line;
+        return selected ? line | ftxui::bold : line | ftxui::dim;
     }
 
     [[nodiscard]] ftxui::Element renderMenu() const {
         ftxui::Elements rows;
         const auto& groups = m_model.groups();
         for (qsizetype i = 0; i < groups.size(); i++)
-            rows.push_back(row(groups.at(i).displayName(), i == m_menu, !m_inPane));
-        rows.push_back(ftxui::separatorStyled(m_theme.border));
-        rows.push_back(row(u"Review"_s, m_menu == groupCount(), !m_inPane));
-        rows.push_back(row(u"Abort"_s, m_menu == groupCount() + 1, !m_inPane));
+            rows.push_back(menuRow(groups.at(i).displayName(), i, status(groups.at(i))));
+        rows.push_back(separator(m_theme));
+        rows.push_back(menuRow(u"Review"_s, groupCount(), ftxui::emptyElement()));
+        rows.push_back(menuRow(u"Abort"_s, groupCount() + 1, ftxui::emptyElement()));
         return ftxui::vbox(std::move(rows));
+    }
+
+    [[nodiscard]] const std::string& marker(bool single, bool on) const {
+        if (single)
+            return on ? m_theme.radioOn : m_theme.radioOff;
+        return on ? m_theme.checkOn : m_theme.checkOff;
     }
 
     [[nodiscard]] ftxui::Element renderPane() const {
@@ -95,13 +124,14 @@ private:
         for (qsizetype i = 0; i < group->members.size(); i++) {
             const auto& name = group->members.at(i).name;
             const auto on = m_model.picked(group->name, name);
-            auto text = marker(single, on) + name;
+            ftxui::Elements parts{
+                ftxui::text(marker(single, on)) | (on ? ftxui::color(m_theme.accent) : ftxui::Decorator(ftxui::dim)),
+                ftxui::text(name.toStdString()),
+            };
             if (m_model.isNew(group->name, name))
-                text += u" (new)"_s;
-            rows.push_back(row(text, m_inPane && i == m_member, true));
+                parts.push_back(ftxui::text(" (new)") | ftxui::color(ftxui::Color::Yellow));
+            rows.push_back(cursorRow(m_theme, m_inPane && i == m_member, ftxui::hbox(std::move(parts))));
         }
-        rows.push_back(ftxui::text(""));
-        rows.push_back(ftxui::text((u" Current: "_s + m_model.summary(group->name)).toStdString()));
         return ftxui::vbox(std::move(rows));
     }
 

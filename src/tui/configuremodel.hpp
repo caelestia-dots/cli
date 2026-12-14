@@ -25,7 +25,6 @@ public:
     // would exceed max, or drop a single group below min.
     bool toggle(const QString& group, const QString& member);
 
-    [[nodiscard]] QString summary(const QString& group) const;
     [[nodiscard]] QStringList problems() const;
     [[nodiscard]] const dots::Config& config() const;
 

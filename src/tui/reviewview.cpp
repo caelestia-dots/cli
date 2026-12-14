@@ -5,7 +5,6 @@
 
 #include <ftxui/component/event.hpp>
 #include <ftxui/dom/elements.hpp>
-#include <ftxui/screen/terminal.hpp>
 
 #include <algorithm>
 #include <array>
@@ -21,17 +20,32 @@ namespace {
 constexpr int k_minDecisionsWidth = 32;
 
 struct Row {
+    QString gutter;
     QString text;
+    ftxui::Decorator gutterStyle;
     ftxui::Decorator style;
     std::function<void()> toggle;
+    bool selectable = true;
 };
 
-QString mark(bool on) {
-    return on ? u"[x] "_s : u"[ ] "_s;
+qsizetype nextSelectable(const QList<Row>& rows, qsizetype from, qsizetype delta) {
+    for (auto i = from + delta; i >= 0 && i < rows.size(); i += delta) {
+        if (rows.at(i).selectable)
+            return i;
+    }
+    return -1;
+}
+
+void settle(const QList<Row>& rows, qsizetype& current) {
+    current = std::clamp(current, qsizetype{ 0 }, std::max(qsizetype{ 0 }, rows.size() - 1));
+    if (rows.isEmpty() || rows.at(current).selectable)
+        return;
+    const auto below = nextSelectable(rows, current, 1);
+    current = below >= 0 ? below : std::max(qsizetype{ 0 }, nextSelectable(rows, current, -1));
 }
 
 int decisionsWidth() {
-    return std::max(k_minDecisionsWidth, (ftxui::Terminal::Size().dimx - 2) * 2 / 5);
+    return std::max(k_minDecisionsWidth, (frameWidth() - 2) * 2 / 5);
 }
 
 QStringList wrap(const QString& text, qsizetype width) {
@@ -62,11 +76,25 @@ ftxui::Decorator styleFor(ReviewSection::Kind kind) {
     return ftxui::nothing;
 }
 
+QString sign(ReviewSection::Kind kind) {
+    switch (kind) {
+    case ReviewSection::Kind::Add:
+        return u"+ "_s;
+    case ReviewSection::Kind::Remove:
+        return u"- "_s;
+    case ReviewSection::Kind::Warning:
+        return u"! "_s;
+    case ReviewSection::Kind::Plain:
+        break;
+    }
+    return u"  "_s;
+}
+
 class ReviewView {
 public:
-    ReviewView(ReviewModel& model, const Theme& theme, ReviewViewOptions options)
+    ReviewView(ReviewModel& model, Theme theme, ReviewViewOptions options)
         : m_model(model)
-        , m_theme(theme)
+        , m_theme(std::move(theme))
         , m_options(std::move(options))
         , m_pane(decisionRows().isEmpty() ? Pane::Changes : Pane::Decisions)
         , m_inBar(rows(m_pane).isEmpty()) {}
@@ -75,37 +103,47 @@ public:
         ftxui::Elements panes;
         panes.push_back(renderPane(Pane::Changes) | ftxui::flex);
         if (!decisionRows().isEmpty()) {
-            panes.push_back(ftxui::separatorStyled(m_theme.border));
+            panes.push_back(separator(m_theme));
             panes.push_back(renderPane(Pane::Decisions) | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, decisionsWidth()));
         }
 
         ftxui::Elements bar;
         const auto labels = barLabels();
+        const std::array<ftxui::Color, 3> colors = { ftxui::Color::Green, m_theme.accent, ftxui::Color::Red };
         for (qsizetype i = 0; i < labels.size(); i++) {
+            const auto color = colors.at(static_cast<size_t>(i));
             auto entry = ftxui::text(u" %1 "_s.arg(labels.at(i)).toStdString());
             if (m_inBar && i == m_bar)
-                entry = entry | ftxui::inverted;
+                entry = entry | ftxui::bold | ftxui::color(ftxui::Color::Black) | ftxui::bgcolor(color);
+            else
+                entry = entry | ftxui::color(color);
             bar.push_back(std::move(entry));
             bar.push_back(ftxui::text(" "));
         }
 
-        auto frame = ftxui::vbox({
-                         ftxui::text(" " + m_options.title.toStdString()) | ftxui::bold,
-                         ftxui::separatorStyled(m_theme.border),
-                         ftxui::hbox(std::move(panes)) | ftxui::flex,
-                         ftxui::separatorStyled(m_theme.border),
-                         ftxui::hbox(std::move(bar)) | ftxui::hcenter,
-                     }) |
-                     ftxui::borderStyled(m_theme.border);
-        return ftxui::vbox({
-            std::move(frame) | ftxui::flex,
-            ftxui::text(" Up/Down move  Tab pane  Space toggle  Enter select  q abort") | ftxui::dim,
+        auto body = ftxui::vbox({
+            ftxui::hbox(std::move(panes)) | ftxui::flex,
+            separator(m_theme),
+            ftxui::hbox(std::move(bar)) | ftxui::hcenter,
         });
+        auto footer = hints(m_inBar ? Hints{ { "Left/Right", "choose" }, { "Enter", "select" }, { "q", "abort" } }
+                                    : Hints{
+                                          { "Up/Down", "move" },
+                                          { "Tab", "pane" },
+                                          { "Space", "toggle" },
+                                          { "b", "buttons" },
+                                          { "q", "abort" },
+                                      });
+        return page(m_theme, m_options.title, Step::Review, std::move(body), std::move(footer));
     }
 
     bool onEvent(const ftxui::Event& event) {
         if (event == ftxui::Event::Character('q')) {
             call(m_options.abort);
+            return true;
+        }
+        if (event == ftxui::Event::Character('b')) {
+            m_inBar = true;
             return true;
         }
         return m_inBar ? barEvent(event) : paneEvent(event);
@@ -131,16 +169,57 @@ private:
             fn();
     }
 
-    static void addLine(QList<Row>& out, const QString& text, qsizetype width, const std::function<void()>& toggle) {
-        const auto chunks = wrap(text, width - 2);
-        for (const auto& chunk : chunks)
-            out << Row{ .text = u"  "_s + chunk, .style = ftxui::nothing, .toggle = toggle };
+    // width is the pane width, one column of which is the cursor
+    static void addLine(QList<Row>& out, const Row& first, qsizetype width) {
+        const auto chunks = wrap(first.text, width - 1 - first.gutter.size());
+        for (const auto& chunk : chunks) {
+            auto row = first;
+            row.text = chunk;
+            if (&chunk != &chunks.constFirst()) {
+                row.gutter.fill(u' ');
+                row.selectable = false;
+            }
+            out << row;
+        }
+    }
+
+    static Row heading(const QString& title, const ftxui::Decorator& style) {
+        return {
+            .gutter = {},
+            .text = title,
+            .gutterStyle = ftxui::nothing,
+            .style = ftxui::bold | style,
+            .toggle = {},
+            .selectable = false,
+        };
     }
 
     static void addSection(QList<Row>& out, const ReviewSection& section, qsizetype width) {
-        out << Row{ .text = section.title, .style = ftxui::bold | styleFor(section.kind), .toggle = {} };
+        const auto style = styleFor(section.kind);
+        out << heading(section.title, style);
         for (const auto& line : section.lines)
-            addLine(out, line, width, {});
+            addLine(out,
+                {
+                    .gutter = sign(section.kind),
+                    .text = line,
+                    .gutterStyle = style,
+                    .style = ftxui::nothing,
+                    .toggle = {},
+                },
+                width);
+    }
+
+    void addCheck(QList<Row>& out, bool on, const ftxui::Decorator& onStyle, const QString& text,
+        std::function<void()> toggle) const {
+        addLine(out,
+            {
+                .gutter = QString::fromStdString(on ? m_theme.checkOn : m_theme.checkOff),
+                .text = text,
+                .gutterStyle = on ? onStyle : ftxui::Decorator(ftxui::dim),
+                .style = ftxui::nothing,
+                .toggle = std::move(toggle),
+            },
+            decisionsWidth());
     }
 
     [[nodiscard]] QStringList barLabels() const {
@@ -159,7 +238,7 @@ private:
     [[nodiscard]] QList<Row> rows(Pane pane) const {
         if (pane == Pane::Decisions)
             return decisionRows();
-        const qsizetype width = ftxui::Terminal::Size().dimx - 2;
+        const qsizetype width = frameWidth() - 2;
         return changeRows(decisionRows().isEmpty() ? width : width - decisionsWidth() - 1);
     }
 
@@ -179,21 +258,22 @@ private:
         for (const auto& section : sections) {
             if (!toggles(section))
                 continue;
-            out << Row{ .text = section.title, .style = ftxui::bold | styleFor(section.kind), .toggle = {} };
+            out << heading(section.title, styleFor(section.kind));
             for (const auto& line : section.lines)
-                addLine(out, mark(m_model.removing(line)) + line, decisionsWidth(), [this, line] {
+                addCheck(out, m_model.removing(line), styleFor(section.kind), line, [this, line] {
                     m_model.toggleRemoval(line);
                 });
         }
 
+        const auto accent = ftxui::color(m_theme.accent);
         if (m_model.offersBackup() || m_model.offersLegacyClear())
-            out << Row{ .text = u"Options"_s, .style = ftxui::bold, .toggle = {} };
+            out << heading(u"Options"_s, ftxui::nothing);
         if (m_model.offersBackup())
-            addLine(out, mark(m_model.backup()) + u"Back up the current config"_s, decisionsWidth(), [this] {
+            addCheck(out, m_model.backup(), accent, u"Back up the current config"_s, [this] {
                 m_model.toggleBackup();
             });
         if (m_model.offersLegacyClear())
-            addLine(out, mark(m_model.clearLegacy()) + u"Clear the legacy install"_s, decisionsWidth(), [this] {
+            addCheck(out, m_model.clearLegacy(), accent, u"Clear the legacy install"_s, [this] {
                 m_model.toggleClearLegacy();
             });
 
@@ -207,17 +287,18 @@ private:
     [[nodiscard]] ftxui::Element renderPane(Pane pane) {
         const auto list = rows(pane);
         auto& current = cursor(pane);
-        current = std::clamp(current, qsizetype{ 0 }, std::max(qsizetype{ 0 }, list.size() - 1));
+        settle(list, current);
 
         ftxui::Elements body;
         for (qsizetype i = 0; i < list.size(); i++) {
             const auto& row = list.at(i);
-            auto line = ftxui::text(row.text.toStdString()) | row.style;
-            if (i == current) {
+            auto line = cursorRow(m_theme, i == current && !m_inBar && pane == m_pane,
+                ftxui::hbox({
+                    ftxui::text(row.gutter.toStdString()) | row.gutterStyle,
+                    ftxui::text(row.text.toStdString()) | row.style,
+                }));
+            if (i == current)
                 line = line | ftxui::focus;
-                if (!m_inBar && pane == m_pane)
-                    line = line | ftxui::inverted;
-            }
             body.push_back(std::move(line));
         }
         return ftxui::vbox(std::move(body)) | scrollable(m_theme);
@@ -231,6 +312,7 @@ private:
     bool paneEvent(const ftxui::Event& event) {
         const auto list = rows(m_pane);
         auto& current = cursor(m_pane);
+        settle(list, current);
         if (event == ftxui::Event::Tab) {
             show(m_pane == Pane::Changes ? Pane::Decisions : Pane::Changes);
         } else if (event == ftxui::Event::ArrowLeft) {
@@ -238,12 +320,13 @@ private:
         } else if (event == ftxui::Event::ArrowRight) {
             show(Pane::Decisions);
         } else if (event == ftxui::Event::ArrowDown) {
-            if (current + 1 < list.size())
-                current++;
+            if (const auto below = nextSelectable(list, current, 1); below >= 0)
+                current = below;
             else
                 m_inBar = true;
         } else if (event == ftxui::Event::ArrowUp) {
-            current = std::max(qsizetype{ 0 }, current - 1);
+            if (const auto above = nextSelectable(list, current, -1); above >= 0)
+                current = above;
         } else if (event == ftxui::Event::Character(' ') || event == ftxui::Event::Return) {
             if (current < list.size())
                 call(list.at(current).toggle);

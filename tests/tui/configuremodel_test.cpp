@@ -65,8 +65,7 @@ private slots:
         QVERIFY(model.picked(u"aur_helper"_s, u"paru"_s));
         QVERIFY(!model.picked(u"aur_helper"_s, u"yay"_s));
         QVERIFY(!model.picked(u"extras"_s, u"a"_s));
-        QCOMPARE(model.summary(u"browser"_s), u"firefox"_s);
-        QCOMPARE(model.summary(u"extras"_s), u"none"_s);
+        QVERIFY(model.picked(u"browser"_s, u"firefox"_s));
         QVERIFY(model.single(model.groups().at(0)));
         QVERIFY(!model.single(model.groups().at(1)));
         QVERIFY(model.problems().isEmpty());
@@ -108,7 +107,8 @@ private slots:
         ConfigureModel model(m_manifest, initial());
         QVERIFY(model.toggle(u"extras"_s, u"a"_s));
         QVERIFY(model.toggle(u"extras"_s, u"b"_s));
-        QCOMPARE(model.summary(u"extras"_s), u"a, b"_s);
+        QVERIFY(model.picked(u"extras"_s, u"a"_s));
+        QVERIFY(model.picked(u"extras"_s, u"b"_s));
         QVERIFY(model.toggle(u"extras"_s, u"a"_s));
         QVERIFY(!model.picked(u"extras"_s, u"a"_s));
         QVERIFY(!model.toggle(u"extras"_s, u"missing"_s));

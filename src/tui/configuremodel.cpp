@@ -66,19 +66,6 @@ bool ConfigureModel::toggle(const QString& group, const QString& member) {
     return true;
 }
 
-QString ConfigureModel::summary(const QString& group) const {
-    const auto* spec = m_manifest.group(group);
-    if (spec == nullptr)
-        return {};
-
-    QStringList names;
-    for (const auto& member : spec->members) {
-        if (picked(group, member.name))
-            names << member.name;
-    }
-    return names.isEmpty() ? u"none"_s : names.join(u", ");
-}
-
 QStringList ConfigureModel::problems() const {
     return dots::Generator(m_manifest).validate(m_config).errors;
 }
