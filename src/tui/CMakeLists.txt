@@ -6,6 +6,7 @@ add_library(caelestia-tui STATIC
     logoraster.cpp
     reviewmodel.cpp
     reviewview.cpp
+    splash.cpp
     splashtimeline.cpp
     theme.cpp
 )
