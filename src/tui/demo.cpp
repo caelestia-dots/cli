@@ -84,6 +84,7 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
         .config = config,
         .newMembers = { { u"browser"_s, { u"zen"_s } } },
         .start = FlowOptions::Start::Configure,
+        .splash = true,
         .review =
             [&existing](const dots::Config& /*config*/) {
                 return demoReview(existing.path());

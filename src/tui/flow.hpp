@@ -27,6 +27,8 @@ struct FlowOptions {
         Review,
     } start;
 
+    bool splash = false;
+
     // plans for a config; called each time the review is entered
     std::function<ReviewInput(const dots::Config&)> review;
 };

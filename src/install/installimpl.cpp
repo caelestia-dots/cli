@@ -231,6 +231,7 @@ private:
             .manifest = &m_manifest,
             .config = config,
             .start = tui::FlowOptions::Start::Configure,
+            .splash = true,
             .review =
                 [this](const dots::Config& picked) {
                     return review(picked);
