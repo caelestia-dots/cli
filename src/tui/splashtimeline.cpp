@@ -13,8 +13,7 @@ using Easing = double (*)(double);
 
 constexpr int k_wordmarkStartMs = 2100;
 constexpr int k_wordmarkLetterMs = 60;
-constexpr int k_wordmarkLetters = 9;
-constexpr int k_promptStartMs = 2700;
+constexpr int k_promptStartMs = static_cast<int>(k_promptStart.count());
 constexpr int k_promptPeriodMs = 1000;
 constexpr int k_idleStartMs = 2500;
 constexpr int k_starStartMs[] = { 1100, 1250, 1400 };
@@ -32,9 +31,9 @@ struct Idle {
 };
 
 constexpr Idle k_idle[] = {
-    { .halfPeriodMs = 2500, .yTarget = -5, .scaleTarget = 1.08 },
-    { .halfPeriodMs = 3000, .yTarget = 5, .scaleTarget = 1.12 },
-    { .halfPeriodMs = 2800, .yTarget = -5, .scaleTarget = 1.08 },
+    { .halfPeriodMs = 5000, .yTarget = -5, .scaleTarget = 1.08 },
+    { .halfPeriodMs = 6000, .yTarget = 5, .scaleTarget = 1.12 },
+    { .halfPeriodMs = 5600, .yTarget = -5, .scaleTarget = 1.08 },
 };
 
 double outCubic(double t) {
@@ -100,15 +99,15 @@ LogoState logoStateAt(Millis elapsed) {
     state.rotation = evaluate(
         {
             { .durationMs = 1000, .target = 750, .easing = outCubic },
-            { .durationMs = 300, .target = 710, .easing = inOutQuad },
-            { .durationMs = 350, .target = 725, .easing = inOutQuad },
+            { .durationMs = 300, .target = 713, .easing = inOutQuad },
+            { .durationMs = 350, .target = 723, .easing = inOutQuad },
             { .durationMs = 250, .target = 720, .easing = outQuad },
         },
         0, ms);
     state.scale = evaluate(
         {
             { .durationMs = 1000, .target = 1.08, .easing = outCubic },
-            { .durationMs = 200, .target = 0.96, .easing = inOutQuad },
+            { .durationMs = 200, .target = 0.975, .easing = inOutQuad },
             { .durationMs = 250, .target = 1, .easing = outBack },
         },
         0, ms);

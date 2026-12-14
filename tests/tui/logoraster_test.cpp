@@ -118,6 +118,47 @@ private slots:
         QVERIFY(countGlyph(rasterise(blurred, viewport()), '@') < countGlyph(rasterise(rest(), viewport()), '@'));
     }
 
+    void quarterTurn() {
+        auto state = rest();
+        state.rotation = 90;
+        const auto& turned = cellFor(rasterise(state, viewport()), 94.19, 56.19);
+        QVERIFY(turned.glyph != ' ');
+        QVERIFY(turned.accent);
+        state.rotation = -90;
+        const auto& mirrored = cellFor(rasterise(state, viewport()), 94.19, 56.19);
+        QVERIFY(mirrored.glyph == ' ' || !mirrored.accent);
+    }
+
+    void cullKeepsFrame() {
+        const LogoViewport wide = {
+            .cols = 200,
+            .rows = 60,
+            .centreCol = 100.0,
+            .centreRow = 30.0,
+            .pitch = k_logoRestPitch,
+        };
+        const auto small = rasterise(rest(), viewport());
+        const auto large = rasterise(rest(), wide);
+        constexpr int k_shiftCols = 60;
+        constexpr int k_shiftRows = 18;
+        for (int row = 0; row < large.rows(); row++) {
+            for (int col = 0; col < large.cols(); col++) {
+                const int smallCol = col - k_shiftCols;
+                const int smallRow = row - k_shiftRows;
+                const bool inside =
+                    smallCol >= 0 && smallCol < small.cols() && smallRow >= 0 && smallRow < small.rows();
+                const auto& cell = large.at(col, row);
+                if (!inside) {
+                    QCOMPARE(cell.glyph, ' ');
+                    continue;
+                }
+                const auto& expected = small.at(smallCol, smallRow);
+                QCOMPARE(cell.glyph, expected.glyph);
+                QCOMPARE(cell.accent, expected.accent);
+            }
+        }
+    }
+
     void glyphsInRamp() {
         const auto frame = rasterise(rest(), viewport());
         for (int row = 0; row < frame.rows(); row++)

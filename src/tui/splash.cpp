@@ -36,7 +36,6 @@ constexpr int k_wordmarkWidth = [] {
         widest = std::max(widest, row.size());
     return static_cast<int>(widest);
 }();
-constexpr int k_wordmarkLetters = 9;
 constexpr std::array<std::array<int, k_wordmarkRows>, k_wordmarkLetters> k_revealedColumns = {
     {
         { 0, 0, 0, 0, 0 },
@@ -142,7 +141,7 @@ private:
     }
 
     void drawWordmark(ftxui::Screen& screen, int cols, const Layout& layout) const {
-        const auto letters = std::clamp(wordmarkLettersAt(m_elapsed), 0, k_wordmarkLetters);
+        const auto letters = wordmarkLettersAt(m_elapsed);
         const auto left = (cols - k_wordmarkWidth) / 2;
         for (int row = 0; row < k_wordmarkRows; row++) {
             const auto text = k_wordmark.at(static_cast<size_t>(row));
@@ -190,6 +189,11 @@ public:
 
     void OnAnimation(ftxui::animation::Params& params) override {
         m_elapsed += std::chrono::duration<double>(params.duration());
+        if (!m_settled && std::chrono::round<Millis>(m_elapsed) >= k_promptStart) {
+            m_settled = true;
+            if (m_actions.settled)
+                m_actions.settled();
+        }
         ftxui::animation::RequestAnimationFrame();
     }
 
@@ -222,6 +226,7 @@ public:
 private:
     Theme m_theme;
     SplashActions m_actions;
+    bool m_settled = false;
     std::chrono::duration<double> m_elapsed{ 0 };
 };
 

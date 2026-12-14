@@ -5,13 +5,16 @@
 
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
+#include <ftxui/component/loop.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/terminal.hpp>
 
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "tui/configuremodel.hpp"
@@ -50,18 +53,24 @@ public:
                         abort();
                     },
             });
-        if (m_options.splash)
-            m_splashView = splashView(m_theme, {
-                                                   .begin =
-                                                       [this] {
-                                                           m_inSplash = false;
-                                                           m_splashView->Detach();
-                                                       },
-                                                   .quit =
-                                                       [this] {
-                                                           m_app.Exit();
-                                                       },
-                                               });
+        if (m_options.splash) {
+            SplashActions actions{
+                .begin =
+                    [this] {
+                        m_inSplash = false;
+                        m_splashView->Detach();
+                    },
+                .quit =
+                    [this] {
+                        m_app.Exit();
+                    },
+                .settled =
+                    [this] {
+                        m_splashSettled = true;
+                    },
+            };
+            m_splashView = splashView(m_theme, std::move(actions));
+        }
         if (m_options.start == FlowOptions::Start::Review)
             enterReview();
     }
@@ -97,6 +106,8 @@ public:
             });
     }
 
+    [[nodiscard]] bool idlingOnSplash() const { return m_inSplash && m_splashSettled; }
+
     [[nodiscard]] std::optional<FlowResult> result() const {
         if (!m_confirmed || !m_review)
             return std::nullopt;
@@ -114,6 +125,7 @@ private:
     ftxui::Component m_reviewView;
     ftxui::Component m_splashView;
     bool m_inSplash;
+    bool m_splashSettled = false;
     bool m_inReview = false;
     bool m_confirmed = false;
     bool m_confirmingAbort = false;
@@ -178,6 +190,8 @@ private:
     }
 };
 
+constexpr std::chrono::milliseconds k_idleFrameInterval{ 100 };
+
 } // namespace
 
 std::optional<FlowResult> runFlow(const FlowOptions& options) {
@@ -197,7 +211,15 @@ std::optional<FlowResult> runFlow(const FlowOptions& options) {
         std::fflush(stdout);
     };
     pointer("\033]22;default\033\\");
-    app.Loop(flow.root());
+    ftxui::Loop loop(&app, flow.root());
+    while (!loop.HasQuitted()) {
+        if (flow.idlingOnSplash()) {
+            loop.RunOnce();
+            std::this_thread::sleep_for(k_idleFrameInterval);
+        } else {
+            loop.RunOnceBlocking();
+        }
+    }
     pointer("\033]22;\033\\");
     return flow.result();
 }

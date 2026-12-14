@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <span>
 #include <string_view>
 
 #include "tui/logodata.hpp"
@@ -19,6 +21,7 @@ constexpr int k_sampleCount = k_samplesX * k_samplesY;
 constexpr double k_blurRadius = 9;
 constexpr double k_centreX = k_logoWidth / 2;
 constexpr double k_centreY = k_logoHeight / 2;
+constexpr double k_idleMargin = 8;
 
 struct Point {
     double x;
@@ -29,6 +32,14 @@ constexpr std::array<Point, 3> k_starCentres = {
     Point{ .x = 98.19, .y = 9.32 },
     Point{ .x = 113.43, .y = 20.44 },
     Point{ .x = 112.76, .y = 68.86 },
+};
+
+struct Frame {
+    const LogoState& state;
+    std::span<const LogoLayer, 5> layers;
+    double cosine;
+    double sine;
+    double inverseScale;
 };
 
 struct Coverage {
@@ -46,19 +57,14 @@ bool bitAt(const LogoLayer& layer, Point point) {
     return (byte & (0x80U >> (static_cast<unsigned>(px) % 8U))) != 0;
 }
 
-Coverage sampleAt(const LogoState& state, Point offset) {
-    if (state.scale <= 0)
-        return {};
-
-    const double radians = qDegreesToRadians(-state.rotation);
-    const double cosine = qCos(radians);
-    const double sine = qSin(radians);
+Coverage sampleAt(const Frame& frame, Point offset) {
+    const auto& state = frame.state;
+    const auto& layers = frame.layers;
     const Point point = {
-        .x = (offset.x * cosine - offset.y * sine) / state.scale + k_centreX,
-        .y = (offset.x * sine + offset.y * cosine) / state.scale + k_centreY,
+        .x = (offset.x * frame.cosine - offset.y * frame.sine) * frame.inverseScale + k_centreX,
+        .y = (offset.x * frame.sine + offset.y * frame.cosine) * frame.inverseScale + k_centreY,
     };
 
-    const auto layers = logoLayers();
     Coverage coverage;
     if (bitAt(layers[0], point))
         coverage.accent = state.opacity;
@@ -80,7 +86,8 @@ Coverage sampleAt(const LogoState& state, Point offset) {
     return coverage;
 }
 
-LogoCell cellAt(const LogoState& state, const LogoViewport& viewport, int col, int row) {
+LogoCell cellAt(const Frame& frame, const LogoViewport& viewport, int col, int row) {
+    const auto& state = frame.state;
     double accentSum = 0;
     double orbitSum = 0;
     double total = 0;
@@ -94,7 +101,7 @@ LogoCell cellAt(const LogoState& state, const LogoViewport& viewport, int col, i
                 .x = (col + (i + 0.5) / k_samplesX - viewport.centreCol) * viewport.pitch + blurX,
                 .y = (row + (j + 0.5) / k_samplesY - viewport.centreRow) * 2 * viewport.pitch + blurY,
             };
-            const auto coverage = sampleAt(state, offset);
+            const auto coverage = sampleAt(frame, offset);
             accentSum += coverage.accent;
             orbitSum += coverage.orbit;
             total += std::max(coverage.accent, coverage.orbit);
@@ -135,9 +142,30 @@ size_t LogoFrame::index(int col, int row) const {
 
 LogoFrame rasterise(const LogoState& state, const LogoViewport& viewport) {
     LogoFrame frame(viewport.cols, viewport.rows);
-    for (int row = 0; row < viewport.rows; row++)
-        for (int col = 0; col < viewport.cols; col++)
-            frame.at(col, row) = cellAt(state, viewport, col, row);
+    if (state.scale <= 0)
+        return frame;
+
+    const double radians = qDegreesToRadians(-state.rotation);
+    const Frame perFrame = {
+        .state = state,
+        .layers = logoLayers(),
+        .cosine = qCos(radians),
+        .sine = qSin(radians),
+        .inverseScale = 1 / state.scale,
+    };
+    const double cellDiagonal = std::hypot(1.0, 2.0) * viewport.pitch;
+    const double reach = std::hypot(k_logoWidth, k_logoHeight) / 2 * state.scale + state.blur * k_blurRadius +
+                         k_idleMargin + cellDiagonal;
+
+    for (int row = 0; row < viewport.rows; row++) {
+        for (int col = 0; col < viewport.cols; col++) {
+            const double dx = (col + 0.5 - viewport.centreCol) * viewport.pitch;
+            const double dy = (row + 0.5 - viewport.centreRow) * 2 * viewport.pitch;
+            if (std::hypot(dx, dy) > reach)
+                continue;
+            frame.at(col, row) = cellAt(perFrame, viewport, col, row);
+        }
+    }
     return frame;
 }
 

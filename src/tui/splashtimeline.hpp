@@ -9,6 +9,9 @@ namespace caelestia::cli::tui {
 
 using Millis = std::chrono::milliseconds;
 
+inline constexpr int k_wordmarkLetters = 9;
+inline constexpr Millis k_promptStart{ 2700 };
+
 struct StarState {
     double opacity = 0;
     double scale = 0;

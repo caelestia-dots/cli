@@ -35,8 +35,9 @@ private slots:
         QCOMPARE_NEAR(logoStateAt(900ms).blur, 0.0);
         QCOMPARE_NEAR(logoStateAt(1000ms).rotation, 750.0);
         QCOMPARE_NEAR(logoStateAt(1000ms).scale, 1.08);
-        QCOMPARE_NEAR(logoStateAt(1200ms).scale, 0.96);
-        QCOMPARE_NEAR(logoStateAt(1300ms).rotation, 710.0);
+        QCOMPARE_NEAR(logoStateAt(1200ms).scale, 0.975);
+        QCOMPARE_NEAR(logoStateAt(1300ms).rotation, 713.0);
+        QCOMPARE_NEAR(logoStateAt(1650ms).rotation, 723.0);
     }
 
     void logoSettled() {
@@ -59,14 +60,14 @@ private slots:
     }
 
     void starsIdle() {
-        QCOMPARE_NEAR(logoStateAt(5000ms).stars[0].yOffset, -5.0);
-        QCOMPARE_NEAR(logoStateAt(5000ms).stars[0].scale, 1.08);
-        QCOMPARE_NEAR(logoStateAt(5500ms).stars[1].yOffset, 5.0);
-        QCOMPARE_NEAR(logoStateAt(5500ms).stars[1].scale, 1.12);
-        QCOMPARE_NEAR(logoStateAt(5300ms).stars[2].yOffset, -5.0);
-        QCOMPARE_NEAR(logoStateAt(5300ms).stars[2].scale, 1.08);
-        QCOMPARE_NEAR(logoStateAt(7500ms).stars[0].yOffset, 0.0);
-        QCOMPARE_NEAR(logoStateAt(7500ms).stars[0].scale, 1.0);
+        QCOMPARE_NEAR(logoStateAt(7500ms).stars[0].yOffset, -5.0);
+        QCOMPARE_NEAR(logoStateAt(7500ms).stars[0].scale, 1.08);
+        QCOMPARE_NEAR(logoStateAt(8500ms).stars[1].yOffset, 5.0);
+        QCOMPARE_NEAR(logoStateAt(8500ms).stars[1].scale, 1.12);
+        QCOMPARE_NEAR(logoStateAt(8100ms).stars[2].yOffset, -5.0);
+        QCOMPARE_NEAR(logoStateAt(8100ms).stars[2].scale, 1.08);
+        QCOMPARE_NEAR(logoStateAt(12500ms).stars[0].yOffset, 0.0);
+        QCOMPARE_NEAR(logoStateAt(12500ms).stars[0].scale, 1.0);
     }
 
     void wordmarkLetters() {
