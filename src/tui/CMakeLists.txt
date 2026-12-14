@@ -4,6 +4,7 @@ add_library(caelestia-tui STATIC
     flow.cpp
     reviewmodel.cpp
     reviewview.cpp
+    splashtimeline.cpp
     theme.cpp
 )
 add_include(caelestia-tui)
