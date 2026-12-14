@@ -6,6 +6,7 @@
 
 #include "tui/theme.hpp"
 
+using caelestia::cli::tui::cursorRow;
 using caelestia::cli::tui::page;
 using caelestia::cli::tui::pane;
 using caelestia::cli::tui::Step;
@@ -38,6 +39,22 @@ private slots:
         const auto out = QString::fromStdString(screen.ToString());
         QVERIFY(out.contains(u"Title"_s));
         QVERIFY(!out.contains(u"\x1b[9"_s));
+    }
+
+    void activePaneTitleIsBoldGreen() {
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(30), ftxui::Dimension::Fixed(3));
+        ftxui::Render(screen, pane(themeFor(u"foot"), 1, "Title", true, ftxui::text("x")));
+        const auto& title = screen.PixelAt(6, 0);
+        QCOMPARE(title.character, "T");
+        QVERIFY(title.bold);
+        QCOMPARE(title.foreground_color, ftxui::Color(ftxui::Color::Green));
+    }
+
+    void cursorTakesGivenColour() {
+        auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(10), ftxui::Dimension::Fixed(1));
+        ftxui::Render(screen, cursorRow(themeFor(u"linux"), true, ftxui::text("Abort"), ftxui::Color::Red));
+        QCOMPARE(screen.PixelAt(0, 0).character, ">");
+        QCOMPARE(screen.PixelAt(0, 0).foreground_color, ftxui::Color(ftxui::Color::Red));
     }
 
     void otherTerminalsAreNot() {
