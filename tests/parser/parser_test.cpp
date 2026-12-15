@@ -41,11 +41,17 @@ struct IpcArgs {
     QStringList message;
 };
 
+struct ExecArgs {
+    QString app;
+    QStringList rest;
+};
+
 struct Captured {
     CaptureArgs capture;
     SetArgs set;
     ToggleArgs toggle;
     IpcArgs ipc;
+    ExecArgs exec;
     parser::Context context;
     int runs = 0;
 };
@@ -110,6 +116,15 @@ parser::NodePtr tree(Captured& out) {
                 .help = u"ipc"_s,
                 .positionals = { parser::rest(&IpcArgs::message, u"MESSAGE"_s, u"msg"_s) },
                 .run = [=](const IpcArgs& a, const parser::Context& c) { return remember(a, c, &Captured::ipc); },
+            }),
+            parser::leaf<ExecArgs>({
+                .name = u"exec"_s,
+                .help = u"exec"_s,
+                .positionals = {
+                    parser::positional(&ExecArgs::app, u"APP"_s, u"app"_s),
+                    parser::passthrough(&ExecArgs::rest, u"ARGS"_s, u"args"_s),
+                },
+                .run = [=](const ExecArgs& a, const parser::Context& c) { return remember(a, c, &Captured::exec); },
             }),
         },
         .version = [] { return u"caelestia test"_s; },
@@ -191,6 +206,20 @@ private slots:
         QCOMPARE(m_out.ipc.message, (QStringList{ u"-x"_s, u"y"_s }));
         QCOMPARE(run({ u"ipc"_s }), 0);
         QVERIFY(m_out.ipc.message.isEmpty());
+    }
+
+    void passthroughKeepsOptionLikeArgs() {
+        QCOMPARE(run({ u"exec"_s, u"shell"_s, u"-c"_s, u"echo hi"_s, u"--json"_s, u"-h"_s, u"--"_s }), 0);
+        QCOMPARE(m_out.exec.app, u"shell"_s);
+        QCOMPARE(m_out.exec.rest, (QStringList{ u"-c"_s, u"echo hi"_s, u"--json"_s, u"-h"_s, u"--"_s }));
+        QVERIFY(!m_out.context.json);
+    }
+
+    void passthroughStillParsesOptionsBeforeFirstPositional() {
+        QCOMPARE(run({ u"exec"_s, u"--bogus"_s, u"shell"_s }), 2);
+        QCOMPARE(run({ u"exec"_s, u"--json"_s, u"shell"_s, u"-j"_s }), 0);
+        QVERIFY(m_out.context.json);
+        QCOMPARE(m_out.exec.rest, QStringList{ u"-j"_s });
     }
 
     void optionalAndEnumOptions() {
