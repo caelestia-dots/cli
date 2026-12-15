@@ -153,6 +153,7 @@ subcommands:
   COMMAND        the subcommand to run
     shell        start or message the shell
     toggle       toggle a special workspace
+    app          launch a default app
     scheme       manage the colour scheme
     screenshot   take a screenshot
     record       start a screen recording

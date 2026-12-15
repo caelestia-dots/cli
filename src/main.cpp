@@ -4,6 +4,7 @@
 
 #include <caelestia/utils/components.hpp>
 
+#include "app/app.hpp"
 #include "clipboard/clipboard.hpp"
 #include "emoji/emoji.hpp"
 #include "install/install.hpp"
@@ -71,6 +72,7 @@ int main(int argc, char** argv) {
         .children = {
             shell::parserNode(),
             toggle::parserNode(),
+            app::parserNode(),
             scheme::parserNode(),
             screenshot::parserNode(),
             record::parserNode(),
