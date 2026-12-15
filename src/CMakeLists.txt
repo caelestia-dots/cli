@@ -8,6 +8,7 @@ endfunction()
 
 add_subdirectory(common)
 add_subdirectory(parser)
+add_subdirectory(app)
 add_subdirectory(clipboard)
 add_subdirectory(emoji)
 add_subdirectory(install)
@@ -28,6 +29,7 @@ target_link_libraries(caelestia PRIVATE
     Qt::Core
     caelestia::caelestia
     caelestia-parser
+    caelestia-app
     caelestia-clipboard
     caelestia-emoji
     caelestia-install
