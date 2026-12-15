@@ -6,6 +6,8 @@
 #include <memory>
 
 #include "caelestia/dots/applier.hpp"
+#include "caelestia/dots/config.hpp"
+#include "caelestia/dots/legacy.hpp"
 #include "caelestia/dots/manifest.hpp"
 #include "caelestia/dots/plan.hpp"
 #include "caelestia/dots/source.hpp"
@@ -15,6 +17,13 @@
 namespace caelestia::cli::common {
 
 [[nodiscard]] dots::Manifest manifestAt(const dots::Source& source, const QString& revision);
+
+struct LegacyMigration {
+    dots::Config config;
+    dots::State state;
+};
+
+[[nodiscard]] LegacyMigration migrateLegacy(const dots::legacy::Install& install);
 
 [[nodiscard]] packages::Backend* firstBackend(packages::Mode mode);
 

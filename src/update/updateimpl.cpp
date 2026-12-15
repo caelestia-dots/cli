@@ -8,6 +8,7 @@
 #include "caelestia/dots/check.hpp"
 #include "caelestia/dots/config.hpp"
 #include "caelestia/dots/generator.hpp"
+#include "caelestia/dots/legacy.hpp"
 #include "caelestia/dots/plan.hpp"
 #include "caelestia/dots/state.hpp"
 #include "caelestia/packages/packages.hpp"
@@ -40,6 +41,8 @@ public:
 
     int run() {
         auto config = dots::loadConfig();
+        if (!config)
+            config = migrateLegacy();
         if (!config || dots::loadState().appliedRev.isEmpty())
             return common::printError(u"dots not installed yet. Run `caelestia install` first."_s, false);
 
@@ -89,6 +92,18 @@ private:
     dots::Validation m_validation;
     QHash<QString, QStringList> m_newMembers;
     QStringList m_removedComponents;
+
+    static std::optional<dots::Config> migrateLegacy() {
+        const auto legacyInstall = dots::legacy::detectState();
+        if (!legacyInstall)
+            return std::nullopt;
+
+        output::log(u"Migrating legacy install state..."_s);
+        const auto migration = common::migrateLegacy(*legacyInstall);
+        dots::saveConfig(migration.config);
+        dots::saveState(migration.state);
+        return migration.config;
+    }
 
     void collectComponents() {
         const auto& reconcile = m_check.reconcile;

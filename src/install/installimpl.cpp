@@ -40,11 +40,6 @@ struct Decisions {
     tui::ReviewChoices choices;
 };
 
-struct Migration {
-    dots::Config config;
-    dots::State state;
-};
-
 void printGreeting() {
     const auto lines = tui::installGreeting();
     for (const auto& line : lines)
@@ -71,16 +66,6 @@ std::optional<dots::Manifest> tryManifestAt(const dots::Source& source, const QS
     }
 }
 
-Migration migrateLegacyState(const dots::legacy::Install& legacyInstall) {
-    dots::Source source(legacyInstall.source);
-    source.ensure();
-    const auto manifest = common::manifestAt(source, source.tip());
-    return {
-        .config = dots::legacy::migrateConfig(legacyInstall, manifest),
-        .state = dots::legacy::migrateState(legacyInstall),
-    };
-}
-
 void deletePath(const QString& path) {
     const QFileInfo info(path);
     const bool removed = info.isDir() && !info.isSymLink() ? QDir(path).removeRecursively() : QFile::remove(path);
@@ -105,9 +90,9 @@ public:
 
         m_backend = common::firstBackend(m_mode);
 
-        std::optional<Migration> migration;
+        std::optional<common::LegacyMigration> migration;
         if (const auto legacyInstall = dots::legacy::detectState())
-            migration = migrateLegacyState(*legacyInstall);
+            migration = common::migrateLegacy(*legacyInstall);
         m_migrationPending = migration.has_value();
 
         const auto existing = migration ? std::optional(migration->config) : dots::loadConfig();

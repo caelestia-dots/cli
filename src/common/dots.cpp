@@ -15,6 +15,16 @@ dots::Manifest manifestAt(const dots::Source& source, const QString& revision) {
     return dots::parseManifest(source.textAt(revision, dots::k_manifestFile.toString()));
 }
 
+LegacyMigration migrateLegacy(const dots::legacy::Install& install) {
+    dots::Source source(install.source);
+    source.ensure();
+    const auto manifest = manifestAt(source, source.tip());
+    return {
+        .config = dots::legacy::migrateConfig(install, manifest),
+        .state = dots::legacy::migrateState(install),
+    };
+}
+
 packages::Backend* firstBackend(packages::Mode mode) {
     const auto available = packages::backends(mode, QCoreApplication::instance());
     return available.isEmpty() ? nullptr : available.first();
