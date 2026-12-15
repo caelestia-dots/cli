@@ -1,6 +1,3 @@
-#include <qeventloop.h>
-#include <qfuture.h>
-#include <qfuturewatcher.h>
 #include <qtextstream.h>
 
 #include <optional>
@@ -16,6 +13,7 @@
 #include "caelestia/packages/packages.hpp"
 #include "common/dots.hpp"
 #include "common/error.hpp"
+#include "common/future.hpp"
 #include "common/output.hpp"
 #include "tui/flow.hpp"
 #include "tui/reviewmodel.hpp"
@@ -28,16 +26,6 @@ using Qt::StringLiterals::operator""_s;
 namespace output = common::output;
 
 namespace {
-
-template <typename T> T await(const QFuture<T>& future) {
-    QFutureWatcher<T> watcher;
-    QEventLoop loop;
-    QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
-    watcher.setFuture(future);
-    if (!future.isFinished())
-        loop.exec();
-    return future.result();
-}
 
 QStringList sorted(QStringList list) {
     list.sort();
@@ -54,15 +42,15 @@ public:
         auto config = dots::loadConfig();
         if (!config || dots::loadState().appliedRev.isEmpty())
             return common::printError(u"dots not installed yet. Run `caelestia install` first."_s, false);
-        m_config = std::move(*config);
 
+        m_config = std::move(*config);
         m_backend = common::firstBackend(m_mode);
 
         output::log(u"Checking for updates..."_s);
         const auto checkFuture = dots::checkForUpdates(m_config, m_backend);
         if (m_backend)
-            m_systemCheck = await(m_backend->updates(true));
-        m_check = await(checkFuture);
+            m_systemCheck = common::await(m_backend->updates(true));
+        m_check = common::await(checkFuture);
 
         m_manifest = common::manifestAt(*m_check.source, m_check.tipRev);
         const auto resolved = dots::Generator(m_manifest).resolve(m_check.reconcile, m_config);
@@ -79,6 +67,7 @@ public:
             output::info(u"Aborted."_s);
             return 0;
         }
+
         apply(*decision);
         return 0;
     }

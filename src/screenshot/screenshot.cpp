@@ -1,10 +1,8 @@
 #include "screenshot.hpp"
 
 #include <qdir.h>
-#include <qeventloop.h>
 #include <qfile.h>
 #include <qfileinfo.h>
-#include <qfuturewatcher.h>
 #include <qguiapplication.h>
 #include <qjsonarray.h>
 #include <qjsonobject.h>
@@ -19,6 +17,7 @@
 #include <optional>
 
 #include "common/error.hpp"
+#include "common/future.hpp"
 #include "common/target.hpp"
 #include "parser/node.hpp"
 #include "screenshot/notify.hpp"
@@ -56,26 +55,15 @@ QScreen* focusedScreen() {
     return screen == screens.end() ? QGuiApplication::primaryScreen() : *screen;
 }
 
-template <typename T> T awaitFuture(QFuture<T> future) {
-    if (!future.isFinished()) {
-        QEventLoop loop;
-        QFutureWatcher<T> watcher;
-        QObject::connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
-        watcher.setFuture(future);
-        loop.exec();
-    }
-    return future.takeResult();
-}
-
 std::optional<QImage> doLocalCapture(const Args& args) {
     if (args.target == common::Target::Screen)
-        return awaitFuture(lib::capture(focusedScreen()));
+        return common::await(lib::capture(focusedScreen()));
 
     const auto geom = common::parseGeometry(args.geometry);
     if (!geom || geom->size().isEmpty())
         return {};
 
-    return awaitFuture(lib::capture(*geom));
+    return common::await(lib::capture(*geom));
 }
 
 int captureLocal(const Args& args, const parser::Context& context) {
