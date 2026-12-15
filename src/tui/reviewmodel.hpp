@@ -19,7 +19,6 @@ struct ReviewInput {
     QStringList warnings;                  // validation + plan
     bool offerBackup = false;
     bool backupExists = false;
-    bool offerLegacyClear = false;
     bool update = false; // lists newComponents instead of every enabled one
 };
 
@@ -27,7 +26,6 @@ struct ReviewChoices {
     QStringList packagesToRemove;
     QStringList conflictsToOverwrite; // the rest are written as .new
     bool backup = false;
-    bool clearLegacy = false;
 
     bool operator==(const ReviewChoices&) const = default;
 };
@@ -69,9 +67,6 @@ public:
     [[nodiscard]] bool offersBackup() const;
     [[nodiscard]] bool backup() const;
     void toggleBackup();
-    [[nodiscard]] bool offersLegacyClear() const;
-    [[nodiscard]] bool clearLegacy() const;
-    void toggleClearLegacy();
 
     [[nodiscard]] bool nothingToDo() const;
     [[nodiscard]] ReviewChoices choices() const;
@@ -83,7 +78,6 @@ private:
     QStringList m_removals;
     QStringList m_overwrites;
     bool m_backup;
-    bool m_clearLegacy;
 };
 
 } // namespace caelestia::cli::tui

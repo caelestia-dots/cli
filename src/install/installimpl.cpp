@@ -1,4 +1,3 @@
-#include <qdir.h>
 #include <qfileinfo.h>
 #include <qstandardpaths.h>
 #include <qtextstream.h>
@@ -66,15 +65,6 @@ std::optional<dots::Manifest> tryManifestAt(const dots::Source& source, const QS
     }
 }
 
-void deletePath(const QString& path) {
-    const QFileInfo info(path);
-    const bool removed = info.isDir() && !info.isSymLink() ? QDir(path).removeRecursively() : QFile::remove(path);
-    if (removed)
-        output::info(u"Deleted %1"_s.arg(path));
-    else
-        output::warn(u"could not delete %1"_s.arg(path));
-}
-
 class Installer {
 public:
     explicit Installer(const Args& args)
@@ -85,8 +75,6 @@ public:
     void run() {
         if (!m_interactive)
             printGreeting();
-
-        m_legacyDir = dots::legacy::detect();
 
         m_backend = common::firstBackend(m_mode);
 
@@ -120,7 +108,6 @@ private:
     const Args& m_args;
     bool m_interactive;
     packages::Mode m_mode;
-    QString m_legacyDir;
     packages::Backend* m_backend = nullptr;
     std::shared_ptr<dots::Source> m_source;
     dots::State m_state;
@@ -128,10 +115,6 @@ private:
     dots::Manifest m_manifest;
     QString m_revision;
     dots::Validation m_validation;
-
-    [[nodiscard]] bool hasMetaPackage() const {
-        return m_backend != nullptr && !m_backend->lookup(dots::legacy::k_metaPackage.toString()).result().isEmpty();
-    }
 
     QString chooseRevision() {
         const auto& applied = m_state.appliedRev;
@@ -174,8 +157,7 @@ private:
     }
 
     [[nodiscard]] static bool nothingToDo(const Decisions& decisions, const std::optional<dots::Config>& existing) {
-        return decisions.plan.isEmpty() && !decisions.choices.backup && !decisions.choices.clearLegacy &&
-               existing == decisions.config;
+        return decisions.plan.isEmpty() && !decisions.choices.backup && existing == decisions.config;
     }
 
     tui::ReviewInput review(const dots::Config& config) {
@@ -189,7 +171,6 @@ private:
             .warnings = warnings,
             .offerBackup = QFileInfo::exists(configDir),
             .backupExists = QFileInfo::exists(dots::configBackupPath(configDir)),
-            .offerLegacyClear = !m_legacyDir.isEmpty() || hasMetaPackage(),
         };
     }
 
@@ -232,10 +213,6 @@ private:
             dots::saveState(m_state);
         }
 
-        const auto warnings = dots::legacy::dereference(dots::legacy::symlinks(m_legacyDir));
-        for (const auto& warning : warnings)
-            output::warn(warning);
-
         if (decisions.choices.backup) {
             output::log(u"Backing up the config directory..."_s);
             dots::backupConfigDir();
@@ -244,19 +221,6 @@ private:
         common::overwriteConflicts(decisions.plan, decisions.choices.conflictsToOverwrite);
         common::runApplier(
             std::move(decisions.plan), m_source, m_state, m_backend, m_mode, dots::Applier::Phase::Install);
-
-        if (decisions.choices.clearLegacy)
-            clearLegacy();
-    }
-
-    void clearLegacy() {
-        output::log(u"Clearing the legacy installation..."_s);
-        const auto paths = dots::legacy::toDelete(m_legacyDir);
-        for (const auto& path : paths)
-            deletePath(path);
-
-        if (hasMetaPackage())
-            common::waitFor(m_backend->remove({ dots::legacy::k_metaPackage.toString() }));
     }
 };
 
