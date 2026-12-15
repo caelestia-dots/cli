@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
 #include <memory>
 
 #include "common/ansi.hpp"
@@ -290,7 +291,14 @@ public:
         , m_context(context)
         , m_assignOption(assignOption)
         , m_assignPositional(assignPositional)
-        , m_usage(leafUsage(context.command, shape)) {}
+        , m_usage(leafUsage(context.command, shape)) {
+        for (qsizetype i = 0; i < shape.positionals.size(); ++i) {
+            if (shape.positionals[i].passthrough) {
+                m_passthroughFrom = i;
+                break;
+            }
+        }
+    }
 
     std::optional<int> parse(const QStringList& args) {
         QStringList positionals;
@@ -298,7 +306,7 @@ public:
 
         for (qsizetype i = 0; i < args.size(); ++i) {
             const QString& arg = args[i];
-            if (onlyPositionals || arg.size() < 2 || !arg.startsWith(u'-')) {
+            if (onlyPositionals || positionals.size() >= m_passthroughFrom || arg.size() < 2 || !arg.startsWith(u'-')) {
                 positionals << arg;
             } else if (arg == u"--"_s) {
                 onlyPositionals = true;
@@ -432,6 +440,7 @@ private:
     const AssignIndexed& m_assignOption;
     const AssignIndexed& m_assignPositional;
     QString m_usage;
+    qsizetype m_passthroughFrom = std::numeric_limits<qsizetype>::max();
     bool m_optionSeen = false;
 };
 

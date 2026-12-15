@@ -36,6 +36,7 @@ struct PositionalSpec {
     QStringList choices;
     bool required = false;
     bool variadic = false;
+    bool passthrough = false;
 };
 
 template <typename T> using Assign = std::function<bool(T&, const QString&)>;
@@ -204,6 +205,12 @@ template <typename T> Positional<T> rest(QStringList T::* member, const QString&
             return true;
         },
     };
+}
+
+template <typename T> Positional<T> passthrough(QStringList T::* member, const QString& name, const QString& help) {
+    auto positional = rest(member, name, help);
+    positional.spec.passthrough = true;
+    return positional;
 }
 
 } // namespace caelestia::cli::parser
