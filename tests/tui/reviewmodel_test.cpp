@@ -140,21 +140,6 @@ private slots:
         QVERIFY(model.choices().backup);
     }
 
-    void legacyRowOnlyWhenOffered() {
-        ReviewModel none{ ReviewInput{} };
-        none.toggleClearLegacy();
-        none.toggleBackup();
-        QVERIFY(!none.clearLegacy());
-        QVERIFY(!none.backup());
-
-        ReviewInput input;
-        input.offerLegacyClear = true;
-        ReviewModel model(input);
-        QVERIFY(model.clearLegacy());
-        model.toggleClearLegacy();
-        QVERIFY(!model.choices().clearLegacy);
-    }
-
     void nothingToDoForEmptyInput() {
         QVERIFY(ReviewModel(ReviewInput{}).nothingToDo());
         QVERIFY(!ReviewModel(sample()).nothingToDo());

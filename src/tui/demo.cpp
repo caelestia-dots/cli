@@ -67,7 +67,6 @@ ReviewInput demoReview(const QString& existingDir) {
     input.systemUpdates = { { .package = bash, .newVersion = u"5.3"_s } };
     input.warnings = { u"package steps skipped: no package backend"_s };
     input.offerBackup = true;
-    input.offerLegacyClear = true;
     return input;
 }
 
@@ -102,7 +101,7 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
     }
     out << "confirmed, remove: " << result->choices.packagesToRemove.join(u", "_s)
         << ", overwrite: " << result->choices.conflictsToOverwrite.join(u", "_s)
-        << ", backup: " << result->choices.backup << ", clear legacy: " << result->choices.clearLegacy << "\n";
+        << ", backup: " << result->choices.backup << "\n";
     return 0;
 }
 

@@ -56,8 +56,7 @@ ReviewModel::ReviewModel(ReviewInput input)
     : m_input(std::move(input))
     , m_fileChanges(fileChanges(m_input.plan))
     , m_removals(m_input.plan.packagesToRemove)
-    , m_backup(m_input.offerBackup && !m_input.backupExists)
-    , m_clearLegacy(m_input.offerLegacyClear) {}
+    , m_backup(m_input.offerBackup && !m_input.backupExists) {}
 
 QList<ReviewSection> ReviewModel::sections() const {
     using Kind = ReviewSection::Kind;
@@ -139,19 +138,6 @@ void ReviewModel::toggleBackup() {
         m_backup = !m_backup;
 }
 
-bool ReviewModel::offersLegacyClear() const {
-    return m_input.offerLegacyClear;
-}
-
-bool ReviewModel::clearLegacy() const {
-    return m_clearLegacy;
-}
-
-void ReviewModel::toggleClearLegacy() {
-    if (m_input.offerLegacyClear)
-        m_clearLegacy = !m_clearLegacy;
-}
-
 bool ReviewModel::nothingToDo() const {
     return m_input.plan.isEmpty() && m_input.systemUpdates.isEmpty() && m_input.subjects.isEmpty() &&
            m_input.newComponents.isEmpty() && m_input.removedComponents.isEmpty();
@@ -172,7 +158,6 @@ ReviewChoices ReviewModel::choices() const {
         .packagesToRemove = removals,
         .conflictsToOverwrite = overwrites,
         .backup = m_backup,
-        .clearLegacy = m_clearLegacy,
     };
 }
 

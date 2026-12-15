@@ -320,16 +320,12 @@ private:
         }
 
         const auto accent = ftxui::color(m_theme.accent);
-        if (m_model.offersBackup() || m_model.offersLegacyClear())
+        if (m_model.offersBackup()) {
             addHeading(out, u"Options"_s, ftxui::nothing);
-        if (m_model.offersBackup())
             addCheck(out, m_model.backup(), accent, u"Back up the current config"_s, [this] {
                 m_model.toggleBackup();
             });
-        if (m_model.offersLegacyClear())
-            addCheck(out, m_model.clearLegacy(), accent, u"Clear the legacy install"_s, [this] {
-                m_model.toggleClearLegacy();
-            });
+        }
 
         for (const auto& section : sections) {
             if (section.kind == ReviewSection::Kind::Warning && !toggles(section))
