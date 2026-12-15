@@ -1,11 +1,8 @@
-#include <qcoreapplication.h>
 #include <qdir.h>
-#include <qeventloop.h>
 #include <qfileinfo.h>
 #include <qstandardpaths.h>
 #include <qtextstream.h>
 
-#include <algorithm>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -21,6 +18,7 @@
 #include "caelestia/dots/source.hpp"
 #include "caelestia/dots/state.hpp"
 #include "caelestia/packages/packages.hpp"
+#include "common/dots.hpp"
 #include "common/error.hpp"
 #include "common/output.hpp"
 #include "tui/flow.hpp"
@@ -65,13 +63,9 @@ void printDone() {
                  "https://caelestiashell.com/discord"_s);
 }
 
-dots::Manifest manifestAt(const dots::Source& source, const QString& revision) {
-    return dots::parseManifest(source.textAt(revision, dots::k_manifestFile.toString()));
-}
-
 std::optional<dots::Manifest> tryManifestAt(const dots::Source& source, const QString& revision) {
     try {
-        return manifestAt(source, revision);
+        return common::manifestAt(source, revision);
     } catch (const dots::ManifestError&) {
         return std::nullopt;
     }
@@ -80,21 +74,11 @@ std::optional<dots::Manifest> tryManifestAt(const dots::Source& source, const QS
 Migration migrateLegacyState(const dots::legacy::Install& legacyInstall) {
     dots::Source source(legacyInstall.source);
     source.ensure();
-    const auto manifest = manifestAt(source, source.tip());
+    const auto manifest = common::manifestAt(source, source.tip());
     return {
         .config = dots::legacy::migrateConfig(legacyInstall, manifest),
         .state = dots::legacy::migrateState(legacyInstall),
     };
-}
-
-void waitFor(const std::unique_ptr<packages::Transaction>& transaction) {
-    QEventLoop loop;
-    QObject::connect(transaction.get(), &packages::Transaction::outputLine, &loop, &output::info);
-    QObject::connect(transaction.get(), &packages::Transaction::finished, &loop, &QEventLoop::quit);
-    if (transaction->running())
-        loop.exec();
-    if (!transaction->succeeded())
-        throw std::runtime_error(transaction->output().join(u'\n').toStdString());
 }
 
 void deletePath(const QString& path) {
@@ -104,14 +88,6 @@ void deletePath(const QString& path) {
         output::info(u"Deleted %1"_s.arg(path));
     else
         output::warn(u"could not delete %1"_s.arg(path));
-}
-
-void overwriteConflicts(dots::Plan& plan, const QStringList& overwrite) {
-    const auto split = std::ranges::stable_partition(plan.conflicts, [&overwrite](const dots::FileChange& change) {
-        return !overwrite.contains(change.dest);
-    });
-    plan.place.append(QList<dots::FileChange>(split.begin(), split.end()));
-    plan.conflicts.erase(split.begin(), split.end());
 }
 
 class Installer {
@@ -127,8 +103,7 @@ public:
 
         m_legacyDir = dots::legacy::detect();
 
-        const auto available = packages::backends(m_mode, QCoreApplication::instance());
-        m_backend = available.isEmpty() ? nullptr : available.first();
+        m_backend = common::firstBackend(m_mode);
 
         std::optional<Migration> migration;
         if (const auto legacyInstall = dots::legacy::detectState())
@@ -182,7 +157,7 @@ private:
             }
         }
         const auto tip = m_source->tip();
-        m_manifest = manifestAt(*m_source, tip);
+        m_manifest = common::manifestAt(*m_source, tip);
         return tip;
     }
 
@@ -281,37 +256,12 @@ private:
             dots::backupConfigDir();
         }
 
-        overwriteConflicts(decisions.plan, decisions.choices.conflictsToOverwrite);
-        runApplier(std::move(decisions.plan));
+        common::overwriteConflicts(decisions.plan, decisions.choices.conflictsToOverwrite);
+        common::runApplier(
+            std::move(decisions.plan), m_source, m_state, m_backend, m_mode, dots::Applier::Phase::Install);
 
         if (decisions.choices.clearLegacy)
             clearLegacy();
-    }
-
-    void runApplier(dots::Plan plan) {
-        auto* applier =
-            new dots::Applier(std::move(plan), m_source, m_state, m_backend, m_mode, dots::Applier::Phase::Install);
-
-        QEventLoop loop;
-        bool done = false;
-        bool ok = false;
-        QString error;
-        QObject::connect(applier, &dots::Applier::stepStarted, &loop, &output::log);
-        QObject::connect(applier, &dots::Applier::message, &loop, &output::info);
-        QObject::connect(applier, &dots::Applier::finished, &loop, [&](bool finishedOk, const QString& finishedError) {
-            done = true;
-            ok = finishedOk;
-            error = finishedError;
-            loop.quit();
-        });
-
-        applier->start();
-        if (!done)
-            loop.exec();
-        applier->deleteLater();
-
-        if (!ok)
-            throw std::runtime_error(error.toStdString());
     }
 
     void clearLegacy() {
@@ -321,7 +271,7 @@ private:
             deletePath(path);
 
         if (hasMetaPackage())
-            waitFor(m_backend->remove({ dots::legacy::k_metaPackage.toString() }));
+            common::waitFor(m_backend->remove({ dots::legacy::k_metaPackage.toString() }));
     }
 };
 

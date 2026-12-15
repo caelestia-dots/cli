@@ -1,5 +1,6 @@
 add_library(caelestia-update STATIC
-    update.cpp
-    update.hpp
+    updatenode.cpp
+    updateimpl.cpp
 )
-target_link_libraries(caelestia-update PUBLIC caelestia-parser)
+add_include(caelestia-update)
+target_link_libraries(caelestia-update PUBLIC caelestia-parser PRIVATE caelestia-common caelestia-tui caelestia::caelestia)
