@@ -80,6 +80,15 @@ private slots:
         QCOMPARE(set({ .name = u"everforest"_s }).out, u"Scheme set to everforest (soft, dark)\n"_s);
     }
 
+    void keepsCurrentModeWhenAvailable() {
+        seedScheme(u"gruvbox"_s, u"medium"_s, Mode::Light);
+        QCOMPARE(set({ .flavour = u"hard"_s }).out, u"Scheme set to gruvbox (hard, light)\n"_s);
+        QCOMPARE(set({ .name = u"everforest"_s, .flavour = u"medium"_s }).out,
+            u"Scheme set to everforest (medium, light)\n"_s);
+        QCOMPARE(
+            set({ .name = u"catppuccin"_s, .flavour = u"mocha"_s }).out, u"Scheme set to catppuccin (mocha, dark)\n"_s);
+    }
+
     void keepsCurrentSchemeWhenOnlyModeGiven() {
         seedScheme(u"caelestia"_s, u"default"_s, Mode::Dark);
         QCOMPARE(set({ .mode = Mode::Light }).exit, 0);
