@@ -33,6 +33,7 @@ private slots:
         QTest::addColumn<QString>("message");
         QTest::newRow("screen") << QStringList{ u"screen"_s } << u"Failed to capture screen"_s;
         QTest::newRow("region") << QStringList{ u"region"_s, u"-g"_s, u"0,0 10x10"_s } << u"Failed to capture region"_s;
+        QTest::newRow("geometry") << QStringList{ u"-g"_s, u"0,0 10x10"_s } << u"Failed to capture region"_s;
     }
 
     void reportsCaptureFailure() {

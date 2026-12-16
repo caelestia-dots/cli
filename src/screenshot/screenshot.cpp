@@ -55,7 +55,7 @@ QScreen* focusedScreen() {
 }
 
 std::optional<QImage> doLocalCapture(const Args& args) {
-    if (args.target == common::Target::Screen)
+    if (args.geometry.isEmpty())
         return common::await(lib::capture(focusedScreen()));
 
     const auto geom = common::parseGeometry(args.geometry);
@@ -81,7 +81,7 @@ int captureLocal(const Args& args, const parser::Context& context) {
     }
 
     if (img->isNull()) {
-        const auto target = args.target == common::Target::Screen ? u"screen"_s : u"region"_s;
+        const auto target = args.geometry.isEmpty() ? u"screen"_s : u"region"_s;
         common::printError(u"Failed to capture %1"_s.arg(target), context.json);
 
         if (!args.quiet)
@@ -180,13 +180,10 @@ int captureRegion(const Args& args, const parser::Context& context) {
 }
 
 int run(const Args& args, const parser::Context& context) {
-    switch (args.target) {
-    case common::Target::Screen:
-        return captureScreen(args, context);
-    case common::Target::Region:
+    if (args.target == common::Target::Region || !args.geometry.isEmpty())
         return captureRegion(args, context);
-    }
-    Q_UNREACHABLE_RETURN(1);
+
+    return captureScreen(args, context);
 }
 
 } // namespace
