@@ -115,6 +115,14 @@ private slots:
                 notification(u"Screenshot taken"_s, u"Saved to %1"_s.arg(dest), shotPath(), { u"edit"_s }, dest));
     }
 
+    void overwritesExistingPath() {
+        const auto dest = outPath(u"a.png"_s);
+        writeFile(dest, "old\n");
+        const FakeShell shell(saved(), logPath());
+        QCOMPARE(run({ u"region"_s, u"-s"_s, dest }).exit, 0);
+        QCOMPARE(readFile(dest), QLatin1StringView(k_shot));
+    }
+
     void reportsSaveFailure() {
         const auto dest = shotPath() + u"/a.png"_s;
         const FakeShell shell(saved(), logPath());

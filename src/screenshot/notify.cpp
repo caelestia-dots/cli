@@ -54,6 +54,11 @@ void notifyFailed(const QString& summary, const QString& body) {
     });
 }
 
+bool saveCopy(const QString& cachePath, const QString& savePath) {
+    return QFileInfo(savePath).dir().mkpath(u"."_s) && (!QFile::exists(savePath) || QFile::remove(savePath)) &&
+           QFile::copy(cachePath, savePath);
+}
+
 int pickAndSave(const QString& cachePath, bool copied, bool quiet, bool json) {
     const auto result = ipc::pickFile({
         .title = u"Save screenshot"_s,
@@ -77,8 +82,7 @@ int pickAndSave(const QString& cachePath, bool copied, bool quiet, bool json) {
     }
 
     const auto savePath = std::get<QString>(result);
-    const auto ok = QFileInfo(savePath).dir().mkpath(u"."_s) && (!QFile::exists(savePath) || QFile::remove(savePath)) &&
-                    QFile::copy(cachePath, savePath);
+    const auto ok = saveCopy(cachePath, savePath);
     if (!ok)
         common::printError(u"Failed to save screenshot to %1"_s.arg(savePath), json);
 
