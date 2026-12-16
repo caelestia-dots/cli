@@ -117,7 +117,7 @@ std::variant<recorder::Options, int> resolveOptions(const StartArgs& args, const
     };
 
     const auto monitors = utils::hypr::requestJson(u"monitors"_s).array();
-    if (args.target == common::Target::Region) {
+    if (args.target == common::Target::Region || !args.geometry.isEmpty()) {
         const auto picked = getRegion(args, context.json);
         if (const auto* exit = std::get_if<int>(&picked))
             return *exit;
