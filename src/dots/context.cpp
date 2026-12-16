@@ -1,0 +1,181 @@
+#include "context.hpp"
+
+#include <qfile.h>
+#include <qfuture.h>
+#include <qjsondocument.h>
+#include <qjsonobject.h>
+
+#include <caelestia/dots/generator.hpp>
+#include <caelestia/dots/legacy.hpp>
+
+#include <stdexcept>
+
+#include "common/apps.hpp"
+#include "common/future.hpp"
+#include "common/output.hpp"
+
+namespace caelestia::cli::dots {
+
+using Qt::StringLiterals::operator""_s;
+namespace lib = caelestia::dots;
+namespace output = common::output;
+
+namespace {
+
+struct ConfigOverride {
+    lib::Config config;
+    bool hasSource;
+};
+
+ConfigOverride loadConfig(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        throw std::runtime_error(u"cannot read %1"_s.arg(path).toStdString());
+
+    const auto json = file.readAll();
+    return {
+        .config = lib::parseConfig(json),
+        .hasSource = QJsonDocument::fromJson(json).object().contains(u"source"),
+    };
+}
+
+lib::Manifest manifestAt(const lib::Source& source, const QString& revision) {
+    return lib::parseManifest(source.textAt(revision, lib::k_manifestFile.toString()));
+}
+
+void loadExisting(Context& context) {
+    context.existingConfig = lib::loadConfig();
+    context.state = lib::loadState();
+
+    if (!context.existingConfig) {
+        if (const auto legacyInstall = lib::legacy::detectState()) {
+            lib::Source source(legacyInstall->source);
+            source.ensure();
+            const auto manifest = manifestAt(source, source.tip());
+            context.existingConfig = lib::legacy::migrateConfig(*legacyInstall, manifest);
+            context.state = lib::legacy::migrateState(*legacyInstall);
+            context.migrated = true;
+        }
+    }
+
+    if (!context.existingConfig || context.state.appliedRev.isEmpty())
+        throw std::runtime_error("dots not installed yet. Run `caelestia install` first.");
+}
+
+void loadSourceSpec(Context& context, const Args& args, const std::optional<ConfigOverride>& configOverride) {
+    if (!args.source || !args.branch) {
+        if (configOverride && configOverride->hasSource)
+            context.sourceSpec = configOverride->config.source;
+        else if (context.existingConfig)
+            context.sourceSpec = context.existingConfig->source;
+    }
+
+    if (args.source)
+        context.sourceSpec.url = *args.source;
+    if (args.branch)
+        context.sourceSpec.branch = *args.branch;
+}
+
+void loadSource(Context& context, const Traits& traits) {
+    context.source = std::make_shared<lib::Source>(context.sourceSpec);
+    if (traits.pullDots || !context.source->exists() || !context.source->hasRev(context.state.appliedRev)) {
+        output::log(u"Fetching dots repo..."_s);
+        context.source->ensure();
+    }
+
+    context.revision = traits.pullDots ? context.source->tip() : context.state.appliedRev;
+    if (!context.source->hasRev(context.revision))
+        throw std::runtime_error("the installed version is missing from the dots source; run `caelestia update`");
+
+    context.source->checkout(context.revision);
+    context.manifest = manifestAt(*context.source, context.revision);
+}
+
+void pullDots(Context& context, const lib::Generator& generator) {
+    context.subjects = context.source->subjectsBetween(context.state.appliedRev, context.revision);
+
+    try {
+        const auto installed = manifestAt(*context.source, context.state.appliedRev);
+        const auto reconcile = generator.reconcile(installed, *context.existingConfig);
+        context.initialConfig = generator.resolve(reconcile, *context.existingConfig);
+
+        for (const auto& group : reconcile.newGroups) {
+            auto defaults = group.defaults.values();
+            defaults.sort();
+            context.newMembers.insert(group.name, defaults);
+        }
+
+        for (auto it = reconcile.newMembers.cbegin(); it != reconcile.newMembers.cend(); ++it)
+            context.newMembers[it.key()] += it.value();
+    } catch (const lib::ManifestError&) {
+        output::log(u"The installed manifest is unreadable; keeping the existing components"_s);
+    } catch (const lib::SourceError&) {
+        output::log(u"The installed manifest is missing; keeping the existing components"_s);
+    }
+}
+
+void loadInitialConfig(Context& context, const Traits& traits, const std::optional<ConfigOverride>& configOverride) {
+    const lib::Generator generator(context.manifest);
+    const auto defaults = generator.defaults();
+    context.initialConfig = context.existingConfig.value_or(defaults);
+
+    if (context.existingConfig && traits.pullDots && context.source->hasRev(context.state.appliedRev))
+        pullDots(context, generator);
+
+    context.initialConfig.source = context.sourceSpec;
+
+    if (configOverride) {
+        context.initialConfig.version = configOverride->config.version;
+        context.initialConfig.groups = configOverride->config.groups;
+
+        if (const auto validation = lib::validate(context.manifest, context.initialConfig); !validation.ok())
+            throw std::runtime_error(validation.errors.join(u'\n').toStdString());
+        if (context.existingConfig && context.initialConfig.source != context.existingConfig->source)
+            throw std::runtime_error("edit cannot change the source; use `caelestia update --source`");
+    }
+}
+
+} // namespace
+
+bool Context::unchanged(const lib::Config& config) const {
+    return revision == state.appliedRev && existingConfig == config;
+}
+
+Context getContext(const Traits& traits, const Args& args, packages::Mode mode) {
+    Context context;
+
+    // Load passed-in config first so we can throw on invalid
+    std::optional<ConfigOverride> config;
+    if (args.config)
+        config = loadConfig(*args.config);
+
+    if (const auto backends = packages::backends(mode, QCoreApplication::instance()); !backends.isEmpty())
+        context.backend = backends.first();
+
+    if (traits.readExisting)
+        loadExisting(context);
+
+    loadSourceSpec(context, args, config);
+
+    std::optional<QFuture<packages::UpdateCheck>> systemUpdates;
+    if (traits.upgrade && !args.noUpgrade && context.backend)
+        systemUpdates = context.backend->updates(true);
+
+    // Network bound, so run both the system update check and this in parallel
+    loadSource(context, traits);
+
+    if (systemUpdates)
+        context.systemCheck = common::await(*systemUpdates);
+
+    loadInitialConfig(context, traits, config);
+
+    if (traits.readExisting)
+        for (const auto& group : std::as_const(context.manifest.groups)) {
+            if (!group.app.isEmpty())
+                context.currentApps.insert(group.app, common::appArgv(group.app));
+        }
+
+    return context;
+}
+
+} // namespace caelestia::cli::dots

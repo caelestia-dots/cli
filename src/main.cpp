@@ -6,8 +6,8 @@
 
 #include "app/app.hpp"
 #include "clipboard/clipboard.hpp"
+#include "dots/dots.hpp"
 #include "emoji/emoji.hpp"
-#include "install/install.hpp"
 #include "parser/node.hpp"
 #include "record/record.hpp"
 #include "scheme/scheme.hpp"
@@ -17,7 +17,6 @@
 #ifdef CAELESTIA_DEV_COMMANDS
 #include "tui/demo.hpp"
 #endif
-#include "update/update.hpp"
 #include "wallpaper/wallpaper.hpp"
 
 using namespace caelestia::cli;
@@ -79,8 +78,9 @@ int main(int argc, char** argv) {
             clipboard::parserNode(),
             emoji::parserNode(),
             wallpaper::parserNode(),
-            install::parserNode(),
-            update::parserNode(),
+            dots::installNode(),
+            dots::updateNode(),
+            dots::editNode(),
 #ifdef CAELESTIA_DEV_COMMANDS
             tui::demoNode(),
 #endif

@@ -11,9 +11,4 @@ namespace caelestia::cli::common {
 // Configured argv of the named app, empty for an unknown name
 [[nodiscard]] QStringList appArgv(const QString& name);
 
-// appArgv for multiple keys, unknown keys are absent
-[[nodiscard]] QHash<QString, QStringList> appArgvs(const QStringList& keys);
-
-void writeApps(const QHash<QString, QStringList>& apps);
-
 } // namespace caelestia::cli::common

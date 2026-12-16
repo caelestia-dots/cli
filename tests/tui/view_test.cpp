@@ -1,3 +1,4 @@
+#include <qdir.h>
 #include <qtest.h>
 
 #include <caelestia/dots/config.hpp>
@@ -6,6 +7,8 @@
 #include <ftxui/component/event.hpp>
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/terminal.hpp>
+
+#include <utility>
 
 #include "tui/configuremodel.hpp"
 #include "tui/configureview.hpp"
@@ -22,6 +25,7 @@ using caelestia::cli::tui::Theme;
 using caelestia::cli::tui::themeFor;
 using caelestia::dots::Config;
 using ftxui::Event;
+namespace packages = caelestia::packages;
 using Qt::StringLiterals::operator""_s;
 
 namespace {
@@ -115,10 +119,11 @@ private:
 
     [[nodiscard]] static ReviewInput sample() {
         ReviewInput input;
-        input.plan.enabled = { u"shell"_s };
+        input.plan.newlyEnabled = { u"shell"_s };
         input.plan.packagesToInstall = { u"foot"_s, u"fish"_s };
         input.plan.packagesToRemove = { u"old"_s, u"older"_s };
-        input.offerBackup = true;
+        input.plan.place = { { .repoPath = u"f"_s, .dest = QDir::tempPath() } };
+        input.backupFiles = { QDir::tempPath() };
         return input;
     }
 
@@ -489,6 +494,25 @@ exec = ["nvim"]
         QVERIFY(shows(view, u">[x] Back up"_s));
         press(view, Event::Character(' '));
         QVERIFY(!model.backup());
+    }
+
+    void reviewOptionsShowOnlyWhatIsOffered() {
+        const auto optionsOf = [this](const ReviewInput& input) {
+            ReviewModel model(input);
+            const auto view = reviewView(model, m_theme, { .confirmLabel = u"Install"_s });
+            return std::pair{ shows(view, u"Upgrade system"_s), shows(view, u"Back up files"_s) };
+        };
+        auto input = sample();
+        QCOMPARE(optionsOf(input), (std::pair{ false, true }));
+
+        const packages::Package bash{ .name = u"bash"_s, .version = u"1"_s, .source = u"core"_s };
+        input.systemUpdates = { { .package = bash, .newVersion = u"2"_s } };
+        QCOMPARE(optionsOf(input), (std::pair{ true, true }));
+
+        input.backupFiles.clear();
+        QCOMPARE(optionsOf(input), (std::pair{ true, false }));
+
+        QCOMPARE(optionsOf(ReviewInput{}), (std::pair{ false, false }));
     }
 
     void reviewTogglesConflictOverwrite() {

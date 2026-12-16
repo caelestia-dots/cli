@@ -13,22 +13,20 @@ namespace caelestia::cli::tui {
 
 struct ReviewInput {
     dots::Plan plan;
-    QList<packages::Update> systemUpdates;   // update only
-    QStringList subjects;                    // update only
-    QStringList newComponents;               // update only
-    QStringList removedComponents;           // update only
+    QList<packages::Update> systemUpdates;
+    QStringList subjects;
     QStringList warnings;                    // validation + plan
     QHash<QString, QStringList> appChanges;  // App -> argv to write to config.json
     QHash<QString, QStringList> currentApps; // Configured argv per app before this run
-    bool offerBackup = false;
+    QStringList backupFiles;
     bool backupExists = false;
-    bool update = false; // Lists only what changes: new components, changed default apps
 };
 
 struct ReviewChoices {
     QStringList packagesToRemove;
     QStringList conflictsToOverwrite; // the rest are written as .new
     bool backup = false;
+    bool upgrade = false;
 
     bool operator==(const ReviewChoices&) const = default;
 };
@@ -70,6 +68,11 @@ public:
     [[nodiscard]] bool offersBackup() const;
     [[nodiscard]] bool backup() const;
     void toggleBackup();
+    [[nodiscard]] bool warnsBackupOverwrite() const;
+
+    [[nodiscard]] bool offersUpgrade() const;
+    [[nodiscard]] bool upgrade() const;
+    void toggleUpgrade();
 
     [[nodiscard]] bool nothingToDo() const;
     [[nodiscard]] ReviewChoices choices() const;
@@ -80,7 +83,9 @@ private:
     ReviewSection m_fileChanges;
     QStringList m_removals;
     QStringList m_overwrites;
+    bool m_offersBackup;
     bool m_backup;
+    bool m_upgrade;
 };
 
 } // namespace caelestia::cli::tui

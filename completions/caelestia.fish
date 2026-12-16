@@ -1,7 +1,7 @@
 set -l seen '__fish_seen_subcommand_from'
 set -l has_opt '__fish_contains_opt'
 
-set -l commands shell toggle app scheme screenshot record clipboard emoji wallpaper resizer install update
+set -l commands shell toggle app scheme screenshot record clipboard emoji wallpaper resizer install update edit
 set -l not_seen "not $seen $commands"
 
 # Disable file completions
@@ -23,6 +23,7 @@ complete -c caelestia -n $not_seen -a 'wallpaper' -d 'Manage the wallpaper'
 complete -c caelestia -n $not_seen -a 'resizer' -d 'Window resizer'
 complete -c caelestia -n $not_seen -a 'install' -d 'Install the Caelestia dotfiles'
 complete -c caelestia -n $not_seen -a 'update' -d 'Update the Caelestia dotfiles'
+complete -c caelestia -n $not_seen -a 'edit' -d 'Change the components of the Caelestia dotfiles'
 
 # Shell
 set -l commands mpris drawers wallpaper notifs
@@ -135,12 +136,18 @@ complete -c caelestia -n "$seen resizer" -s 'd' -l 'daemon' -d 'Start in daemon 
 complete -c caelestia -n "$seen resizer" -a 'pip' -d 'Quick pip mode'
 complete -c caelestia -n "$seen resizer" -a 'active' -d 'Select the active window'
 
-# Install (component flags come from the manifest, so are not completed statically)
-complete -c caelestia -n "$seen install" -l 'aur-helper' -d 'The AUR helper to use' -a 'yay paru' -r
-complete -c caelestia -n "$seen install" -l 'enable-components' -d 'List of components to enable' -r
-complete -c caelestia -n "$seen install" -l 'disable-components' -d 'List of components to disable' -r
+# Install
+complete -c caelestia -n "$seen install" -l 'config' -d 'JSON file choosing the components' -r -F
+complete -c caelestia -n "$seen install" -l 'no-upgrade' -d 'Do not upgrade system packages'
+complete -c caelestia -n "$seen install" -l 'no-backup' -d 'Do not back up the files to overwrite'
 complete -c caelestia -n "$seen install" -l 'noconfirm' -d 'Use defaults for all prompts'
 
 # Update
-complete -c caelestia -n "$seen update" -l 'aur-helper' -d 'The AUR helper to use' -a 'yay paru' -r
+complete -c caelestia -n "$seen update" -l 'source' -d 'Move to another dots source' -r
+complete -c caelestia -n "$seen update" -l 'branch' -d 'Move to another dots branch' -r
+complete -c caelestia -n "$seen update" -l 'no-upgrade' -d 'Do not upgrade system packages'
 complete -c caelestia -n "$seen update" -l 'noconfirm' -d 'Use defaults for all prompts'
+
+# Edit
+complete -c caelestia -n "$seen edit" -l 'config' -d 'JSON file choosing the components' -r -F
+complete -c caelestia -n "$seen edit" -l 'noconfirm' -d 'Use defaults for all prompts'

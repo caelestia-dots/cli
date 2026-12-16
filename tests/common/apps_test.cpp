@@ -1,4 +1,3 @@
-#include <qjsonarray.h>
 #include <qtest.h>
 
 #include <caelestia/config/config.hpp>
@@ -9,7 +8,6 @@
 using namespace caelestia::cli::test;
 namespace common = caelestia::cli::common;
 namespace config = caelestia::config;
-using Apps = QHash<QString, QStringList>;
 
 namespace {
 
@@ -26,32 +24,20 @@ private slots:
 
     void initTestCase() { setupEnvironment(); }
 
-    void appArgvsReadsConfiguredValues() {
+    void appArgvReadsConfiguredValues() {
         setApps(R"({"apps":{"browser":"zen-browser","editor":["foot","nvim"]}})");
-        QCOMPARE(common::appArgvs({ u"browser"_s, u"editor"_s }),
-            (Apps{ { u"browser"_s, { u"zen-browser"_s } }, { u"editor"_s, { u"foot"_s, u"nvim"_s } } }));
+        QCOMPARE(common::appArgv(u"browser"_s), (QStringList{ u"zen-browser"_s }));
+        QCOMPARE(common::appArgv(u"editor"_s), (QStringList{ u"foot"_s, u"nvim"_s }));
     }
 
-    void appArgvsUseBuiltInDefaultWhenUnset() {
+    void appArgvUsesBuiltInDefaultWhenUnset() {
         setApps("{}");
-        QCOMPARE(common::appArgvs({ u"browser"_s }), (Apps{ { u"browser"_s, config::ConfigApps::defaultBrowser() } }));
+        QCOMPARE(common::appArgv(u"browser"_s), config::ConfigApps::defaultBrowser());
     }
 
-    void appArgvsSkipUnknownKeys() {
+    void appArgvIsEmptyForUnknownName() {
         setApps("{}");
-        QVERIFY(common::appArgvs({ u"chat"_s }).isEmpty());
-    }
-
-    void writeStoresArraysAndKeepsOtherKeys() {
-        setApps(R"({"apps":{"files":"thunar","browser":"firefox"},"other":1})");
-        common::writeApps({ { u"browser"_s, { u"zen-browser"_s } }, { u"editor"_s, { u"foot"_s, u"nvim"_s } } });
-        config::Config::instance().reload();
-
-        const auto& settings = config::Config::instance();
-        QCOMPARE(settings.value(u"apps.browser"_s), QJsonValue(QJsonArray{ u"zen-browser"_s }));
-        QCOMPARE(settings.value(u"apps.editor"_s), QJsonValue(QJsonArray{ u"foot"_s, u"nvim"_s }));
-        QCOMPARE(settings.value(u"apps.files"_s), QJsonValue(u"thunar"_s));
-        QCOMPARE(settings.value(u"other"_s), QJsonValue(1));
+        QVERIFY(common::appArgv(u"chat"_s).isEmpty());
     }
 };
 

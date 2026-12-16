@@ -3,6 +3,7 @@
 #include <qfileinfo.h>
 #include <qstringbuilder.h>
 
+#include <algorithm>
 #include <utility>
 
 using Qt::StringLiterals::operator""_s;
@@ -41,28 +42,20 @@ ReviewSection fileChanges(const dots::Plan& plan) {
     return out;
 }
 
-ReviewSection components(const ReviewInput& input) {
+ReviewSection components(const dots::Plan& plan) {
     using Kind = ReviewSection::Kind;
-    const auto added = input.update ? input.newComponents : input.plan.enabled;
-    ReviewSection out{ .title = u"Components"_s, .lines = added + input.removedComponents, .kind = Kind::Plain };
-    out.lineKinds.fill(Kind::Add, added.size());
+    ReviewSection out{ .title = u"Components"_s, .lines = plan.newlyEnabled + plan.dropped, .kind = Kind::Plain };
+    out.lineKinds.fill(Kind::Add, plan.newlyEnabled.size());
     out.lineKinds.resize(out.lines.size(), Kind::Remove);
     return out;
 }
 
 QStringList appLines(const ReviewInput& input) {
     QStringList out;
-    if (input.update) {
-        for (auto it = input.appChanges.cbegin(); it != input.appChanges.cend(); ++it) {
-            const auto old = input.currentApps.value(it.key()).join(u' ');
-            const auto now = it.value().join(u' ');
-            out << (old.isEmpty() ? u"%1: %2"_s.arg(it.key(), now) : u"%1: %2 -> %3"_s.arg(it.key(), old, now));
-        }
-    } else {
-        auto apps = input.currentApps;
-        apps.insert(input.appChanges);
-        for (auto it = apps.cbegin(); it != apps.cend(); ++it)
-            out << u"%1: %2"_s.arg(it.key(), it.value().join(u' '));
+    for (auto it = input.appChanges.cbegin(); it != input.appChanges.cend(); ++it) {
+        const auto old = input.currentApps.value(it.key()).join(u' ');
+        const auto now = it.value().join(u' ');
+        out << (old.isEmpty() ? u"%1: %2"_s.arg(it.key(), now) : u"%1: %2 -> %3"_s.arg(it.key(), old, now));
     }
     out.sort();
     return out;
@@ -74,7 +67,12 @@ ReviewModel::ReviewModel(ReviewInput input)
     : m_input(std::move(input))
     , m_fileChanges(fileChanges(m_input.plan))
     , m_removals(m_input.plan.packagesToRemove)
-    , m_backup(m_input.offerBackup && !m_input.backupExists) {}
+    , m_offersBackup(std::ranges::any_of(m_input.backupFiles,
+          [](const QString& file) {
+              return QFileInfo::exists(file);
+          }))
+    , m_backup(m_offersBackup)
+    , m_upgrade(offersUpgrade()) {}
 
 QList<ReviewSection> ReviewModel::sections() const {
     using Kind = ReviewSection::Kind;
@@ -85,7 +83,7 @@ QList<ReviewSection> ReviewModel::sections() const {
         upgrades << u"%1 %2 -> %3"_s.arg(update.package.name, update.package.version, update.newVersion);
 
     const QList<ReviewSection> all{
-        components(m_input),
+        components(plan),
         { .title = u"Dots changes"_s, .lines = m_input.subjects, .kind = Kind::Plain },
         { .title = u"Packages to install"_s, .lines = installs(plan), .kind = Kind::Add },
         {
@@ -145,7 +143,7 @@ void ReviewModel::toggleOverwrite(const QString& dest) {
 }
 
 bool ReviewModel::offersBackup() const {
-    return m_input.offerBackup;
+    return m_offersBackup;
 }
 
 bool ReviewModel::backup() const {
@@ -153,13 +151,30 @@ bool ReviewModel::backup() const {
 }
 
 void ReviewModel::toggleBackup() {
-    if (m_input.offerBackup)
+    if (offersBackup())
         m_backup = !m_backup;
+}
+
+bool ReviewModel::warnsBackupOverwrite() const {
+    return m_input.backupExists && m_backup;
+}
+
+bool ReviewModel::offersUpgrade() const {
+    return !m_input.systemUpdates.isEmpty();
+}
+
+bool ReviewModel::upgrade() const {
+    return m_upgrade;
+}
+
+void ReviewModel::toggleUpgrade() {
+    if (offersUpgrade())
+        m_upgrade = !m_upgrade;
 }
 
 bool ReviewModel::nothingToDo() const {
     return m_input.plan.isEmpty() && m_input.systemUpdates.isEmpty() && m_input.subjects.isEmpty() &&
-           m_input.newComponents.isEmpty() && m_input.removedComponents.isEmpty() && m_input.appChanges.isEmpty();
+           m_input.appChanges.isEmpty();
 }
 
 ReviewChoices ReviewModel::choices() const {
@@ -177,6 +192,7 @@ ReviewChoices ReviewModel::choices() const {
         .packagesToRemove = removals,
         .conflictsToOverwrite = overwrites,
         .backup = m_backup,
+        .upgrade = m_upgrade,
     };
 }
 

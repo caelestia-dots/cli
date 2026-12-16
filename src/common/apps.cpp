@@ -1,6 +1,5 @@
 #include "apps.hpp"
 
-#include <qjsonarray.h>
 #include <qstringview.h>
 
 #include <caelestia/config/config.hpp>
@@ -10,8 +9,6 @@
 #include <utility>
 
 namespace caelestia::cli::common {
-
-using Qt::StringLiterals::operator""_s;
 
 namespace {
 
@@ -38,21 +35,6 @@ QStringList appNames() {
 QStringList appArgv(const QString& name) {
     const auto* entry = std::ranges::find(k_apps, name, &std::pair<QStringView, Getter>::first);
     return entry == k_apps.end() ? QStringList() : (config::Config::instance().apps().*entry->second)();
-}
-
-QHash<QString, QStringList> appArgvs(const QStringList& keys) {
-    QHash<QString, QStringList> out;
-    for (const auto& key : keys) {
-        const auto argv = appArgv(key);
-        if (!argv.isEmpty())
-            out.insert(key, argv);
-    }
-    return out;
-}
-
-void writeApps(const QHash<QString, QStringList>& apps) {
-    for (auto it = apps.cbegin(); it != apps.cend(); ++it)
-        config::Config::instance().setValue(u"apps."_s + it.key(), QJsonArray::fromStringList(it.value()));
 }
 
 } // namespace caelestia::cli::common
