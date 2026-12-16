@@ -82,6 +82,7 @@ complete -c caelestia -n "$seen toggle && not $seen drawers && not $seen $comman
 # App
 set -l commands shell terminal browser editor fileExplorer audioSettings
 complete -c caelestia -n "$seen app && not $seen $commands" -a "$commands" -d 'app'
+complete -c caelestia -n "$seen app && not $seen $commands" -s 'e' -l 'exec' -d 'Run args as a command in a terminal'
 
 # Scheme
 set -l commands list get set

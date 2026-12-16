@@ -42,6 +42,17 @@ private slots:
 
     void emptyConfiguredArgvIsMissing() { QVERIFY(!app::resolve(u"terminal"_s, {}, {}, onlyKnown)); }
 
+    void shellExecQuotesCommandIntoOneArg() {
+        const auto result = app::shellExec({ u"fish"_s, u"-l"_s }, { u"micro"_s, u"a b"_s, u"it's"_s });
+        QCOMPARE(result, (QStringList{ u"fish"_s, u"-l"_s, u"-ic"_s, u"exec 'micro' 'a b' 'it'\\''s'"_s }));
+    }
+
+    void execWithoutCommandIsUsageError() { QCOMPARE(dispatch(app::parserNode(), { u"-e"_s, u"terminal"_s }).exit, 2); }
+
+    void execWithNonTerminalAppIsUsageError() {
+        QCOMPARE(dispatch(app::parserNode(), { u"-e"_s, u"browser"_s, u"micro"_s }).exit, 2);
+    }
+
     void unknownAppIsUsageError() {
         const auto result = dispatch(app::parserNode(), { u"nope"_s });
         QCOMPARE(result.exit, 2);
