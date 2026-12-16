@@ -10,15 +10,14 @@ add_subdirectory(common)
 add_subdirectory(parser)
 add_subdirectory(app)
 add_subdirectory(clipboard)
+add_subdirectory(dots)
 add_subdirectory(emoji)
-add_subdirectory(install)
 add_subdirectory(record)
 add_subdirectory(scheme)
 add_subdirectory(screenshot)
 add_subdirectory(shell)
 add_subdirectory(toggle)
 add_subdirectory(tui)
-add_subdirectory(update)
 add_subdirectory(wallpaper)
 
 qt_add_executable(caelestia
@@ -31,15 +30,14 @@ target_link_libraries(caelestia PRIVATE
     caelestia-parser
     caelestia-app
     caelestia-clipboard
+    caelestia-dots
     caelestia-emoji
-    caelestia-install
     caelestia-record
     caelestia-scheme
     caelestia-screenshot
     caelestia-shell
     caelestia-toggle
     caelestia-tui
-    caelestia-update
     caelestia-wallpaper
 )
 

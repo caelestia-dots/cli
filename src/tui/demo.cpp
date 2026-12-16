@@ -1,5 +1,6 @@
 #include "tui/demo.hpp"
 
+#include <qdir.h>
 #include <qfile.h>
 #include <qtemporarydir.h>
 #include <qtextstream.h>
@@ -48,8 +49,8 @@ exec = ["chromium"]
 // files that exist show as modified
 ReviewInput demoReview(const QString& existingDir) {
     ReviewInput input;
-    input.plan.enabled = { u"paru"_s, u"firefox"_s };
-    input.removedComponents = { u"chromium"_s };
+    input.plan.newlyEnabled = { u"paru"_s, u"firefox"_s };
+    input.plan.dropped = { u"chromium"_s };
     input.subjects = { u"feat: add zen browser"_s, u"fix: correct fish prompt"_s };
     input.plan.aurHelpersToInstall = { u"paru"_s };
     input.plan.packagesToInstall = { u"paru"_s, u"firefox"_s };
@@ -70,7 +71,7 @@ ReviewInput demoReview(const QString& existingDir) {
     const packages::Package bash{ .name = u"bash"_s, .version = u"5.2"_s, .source = u"core"_s };
     input.systemUpdates = { { .package = bash, .newVersion = u"5.3"_s } };
     input.warnings = { u"package steps skipped: no package backend"_s };
-    input.offerBackup = true;
+    input.backupFiles = { QDir::tempPath() };
     return input;
 }
 

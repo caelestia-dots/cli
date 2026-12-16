@@ -4,6 +4,7 @@
 #include "tui/reviewmodel.hpp"
 
 namespace packages = caelestia::packages;
+using caelestia::cli::tui::ReviewChoices;
 using caelestia::cli::tui::ReviewInput;
 using caelestia::cli::tui::ReviewModel;
 using caelestia::cli::tui::ReviewSection;
@@ -17,7 +18,7 @@ class ReviewModelTest : public QObject {
 private:
     [[nodiscard]] static ReviewInput sample() {
         ReviewInput input;
-        input.plan.enabled = { u"shell"_s };
+        input.plan.newlyEnabled = { u"shell"_s };
         input.plan.packagesToInstall = { u"foot"_s, u"fish"_s };
         input.plan.packagesToRemove = { u"old"_s, u"older"_s };
         input.plan.place = { { .repoPath = u"a"_s, .dest = u"/home/u/a"_s } };
@@ -61,31 +62,20 @@ private slots:
         QCOMPARE(sections.first().lineKinds, (QList<Kind>{ Kind::Add, Kind::Modify, Kind::Remove }));
     }
 
-    void componentsMarkAddedAndRemoved() {
+    void componentsListAddedThenDropped() {
         using Kind = ReviewSection::Kind;
         ReviewInput input;
-        input.plan.enabled = { u"shell"_s, u"zen"_s };
-        input.newComponents = { u"zen"_s };
-        input.removedComponents = { u"old"_s };
+        input.plan.newlyEnabled = { u"shell"_s, u"zen"_s };
+        input.plan.dropped = { u"old"_s };
         input.plan.packagesToRemove = { u"old"_s };
 
-        auto sections = ReviewModel(input).sections();
+        const auto sections = ReviewModel(input).sections();
         QCOMPARE(sections.size(), 2);
         QCOMPARE(sections.first().title, u"Components (3)"_s);
         QCOMPARE(sections.first().lines, (QStringList{ u"shell"_s, u"zen"_s, u"old"_s }));
         QCOMPARE(sections.first().lineKinds, (QList<Kind>{ Kind::Add, Kind::Add, Kind::Remove }));
         QCOMPARE(sections.first().toggle, ReviewSection::Toggle::None);
         QCOMPARE(sections.last().toggle, ReviewSection::Toggle::Removal);
-
-        input.update = true;
-        sections = ReviewModel(input).sections();
-        QCOMPARE(sections.first().title, u"Components (2)"_s);
-        QCOMPARE(sections.first().lines, (QStringList{ u"zen"_s, u"old"_s }));
-        QCOMPARE(sections.first().lineKinds, (QList<Kind>{ Kind::Add, Kind::Remove }));
-
-        ReviewInput removalOnly;
-        removalOnly.removedComponents = { u"old"_s };
-        QVERIFY(!ReviewModel(removalOnly).nothingToDo());
     }
 
     void aurHelpersLeadPackagesToInstall() {
@@ -128,16 +118,67 @@ private slots:
         QVERIFY(!model.removing(u"unknown"_s));
     }
 
-    void backupDefaultsOffWhenOneExists() {
+    void upgradeOfferedOnlyWithSystemUpdates() {
+        ReviewModel none{ ReviewInput{} };
+        QVERIFY(!none.offersUpgrade());
+        QVERIFY(!none.upgrade());
+        none.toggleUpgrade();
+        QVERIFY(!none.choices().upgrade);
+
+        ReviewModel model(sample());
+        QVERIFY(model.offersUpgrade());
+        QVERIFY(model.upgrade());
+        QVERIFY(model.choices().upgrade);
+        model.toggleUpgrade();
+        QVERIFY(!model.upgrade());
+        QVERIFY(!model.choices().upgrade);
+    }
+
+    void choicesCarryUpgrade() {
+        ReviewModel model(sample());
+        ReviewChoices expected;
+        expected.packagesToRemove = { u"old"_s, u"older"_s };
+        expected.upgrade = true;
+        QCOMPARE(model.choices(), expected);
+        model.toggleUpgrade();
+        QVERIFY(model.choices() != expected);
+    }
+
+    void backupOfferedOnlyWhenOverwriting() {
+        QTemporaryFile existing;
+        QVERIFY(existing.open());
+
         ReviewInput input;
-        input.offerBackup = true;
-        QVERIFY(ReviewModel(input).backup());
+        input.backupFiles = { u"/nonexistent/a"_s };
+        ReviewModel missing(input);
+        QVERIFY(!missing.offersBackup());
+        QVERIFY(!missing.backup());
+        missing.toggleBackup();
+        QVERIFY(!missing.choices().backup);
+
+        input.backupFiles << existing.fileName();
+        ReviewModel model(input);
+        QVERIFY(model.offersBackup());
+        QVERIFY(model.backup());
+        QVERIFY(model.choices().backup);
+
+        input.backupFiles.clear();
+        QVERIFY(!ReviewModel(input).offersBackup());
+    }
+
+    void backupOverwriteWarning() {
+        QTemporaryFile existing;
+        QVERIFY(existing.open());
+
+        ReviewInput input;
+        input.backupFiles = { existing.fileName() };
+        QVERIFY(!ReviewModel(input).warnsBackupOverwrite());
 
         input.backupExists = true;
         ReviewModel model(input);
-        QVERIFY(!model.backup());
+        QVERIFY(model.warnsBackupOverwrite());
         model.toggleBackup();
-        QVERIFY(model.choices().backup);
+        QVERIFY(!model.warnsBackupOverwrite());
     }
 
     void nothingToDoForEmptyInput() {
@@ -147,6 +188,10 @@ private slots:
         ReviewInput input;
         input.subjects = { u"x"_s };
         QVERIFY(!ReviewModel(input).nothingToDo());
+
+        ReviewInput upgradeOnly;
+        upgradeOnly.systemUpdates = sample().systemUpdates;
+        QVERIFY(!ReviewModel(upgradeOnly).nothingToDo());
     }
 
     void appChangesAreListedAndCountAsChanges() {
@@ -161,26 +206,12 @@ private slots:
         QCOMPARE(model.text(), (QStringList{ u"Default apps (2)"_s, u"  browser: zen"_s, u"  editor: foot nvim"_s }));
     }
 
-    void installListsEveryDefaultApp() {
+    void appsListOnlyChanges() {
         ReviewInput input;
         input.currentApps = { { u"browser"_s, { u"firefox"_s } }, { u"shell"_s, { u"fish"_s } } };
-        input.appChanges = { { u"browser"_s, { u"zen"_s } } };
-        QCOMPARE(
-            ReviewModel(input).sections().constFirst().lines, (QStringList{ u"browser: zen"_s, u"shell: fish"_s }));
-
-        input.appChanges.clear();
-        const ReviewModel unchanged(input);
-        QCOMPARE(unchanged.sections().constFirst().lines, (QStringList{ u"browser: firefox"_s, u"shell: fish"_s }));
-        QVERIFY(unchanged.nothingToDo());
-    }
-
-    void updateListsChangedDefaultAppsOnly() {
-        ReviewInput input;
-        input.update = true;
-        input.currentApps = { { u"browser"_s, { u"firefox"_s } }, { u"shell"_s, { u"fish"_s } } };
-        input.appChanges = { { u"browser"_s, { u"zen"_s } }, { u"editor"_s, { u"foot"_s, u"nvim"_s } } };
+        input.appChanges = { { u"browser"_s, { u"zen-browser"_s } }, { u"editor"_s, { u"foot"_s, u"nvim"_s } } };
         QCOMPARE(ReviewModel(input).sections().constFirst().lines,
-            (QStringList{ u"browser: firefox -> zen"_s, u"editor: foot nvim"_s }));
+            (QStringList{ u"browser: firefox -> zen-browser"_s, u"editor: foot nvim"_s }));
 
         input.appChanges.clear();
         QVERIFY(ReviewModel(input).sections().isEmpty());

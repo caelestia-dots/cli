@@ -320,11 +320,16 @@ private:
         }
 
         const auto accent = ftxui::color(m_theme.accent);
-        if (m_model.offersBackup()) {
+        if (m_model.offersUpgrade() || m_model.offersBackup()) {
             addHeading(out, u"Options"_s, ftxui::nothing);
-            addCheck(out, m_model.backup(), accent, u"Back up the current config"_s, [this] {
-                m_model.toggleBackup();
-            });
+            if (m_model.offersUpgrade())
+                addCheck(out, m_model.upgrade(), accent, u"Upgrade system packages"_s, [this] {
+                    m_model.toggleUpgrade();
+                });
+            if (m_model.offersBackup())
+                addCheck(out, m_model.backup(), accent, u"Back up files that will be overwritten"_s, [this] {
+                    m_model.toggleBackup();
+                });
         }
 
         for (const auto& section : sections) {

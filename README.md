@@ -15,7 +15,7 @@ The main control script for the Caelestia dotfiles.
 - [`cliphist`](https://github.com/sentriz/cliphist) - clipboard history
 - [`fuzzel`](https://codeberg.org/dnkl/fuzzel) - clipboard history/emoji picker
 - [`ffmpeg`](https://ffmpeg.org) - video wallpaper detection and colour generation
-- [`ftxui`](https://github.com/ArthurSonzogni/FTXUI) - terminal UI for `install`/`update`
+- [`ftxui`](https://github.com/ArthurSonzogni/FTXUI) - terminal UI for `install`/`update`/`edit`
 
 </details>
 
@@ -163,6 +163,7 @@ subcommands:
     resizer      window resizer daemon
     install      install the Caelestia dotfiles
     update       update the Caelestia dotfiles
+    edit         change the components of the Caelestia dotfiles
 ```
 
 ### User templates

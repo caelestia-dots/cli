@@ -2,6 +2,7 @@
 
 #include <qbytearray.h>
 #include <qstring.h>
+#include <qstringlist.h>
 
 #include <ftxui/component/app.hpp>
 #include <ftxui/component/component.hpp>
@@ -14,7 +15,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -37,6 +40,13 @@ namespace {
 
 constexpr int k_minWidth = 60;
 constexpr int k_minHeight = 12;
+
+struct Prompt {
+    std::string title;
+    QStringList lines;
+    Hints keys;
+    std::function<void()> accept;
+};
 
 class Flow {
 public:
@@ -100,25 +110,21 @@ public:
             if (inIntro())
                 return m_intro.at(m_introIndex)->Render();
             auto view = current()->Render();
-            if (!m_confirmingAbort)
+            if (!m_prompt)
                 return view;
-            return ftxui::dbox({
-                std::move(view),
-                popup(m_theme, "Quit without applying?", { u"Your changes will be lost."_s },
-                    { { "Enter", "quit" }, { "Esc", "stay" } }),
-            });
+            return ftxui::dbox({ std::move(view), popup(m_theme, m_prompt->title, m_prompt->lines, m_prompt->keys) });
         };
         return ftxui::CatchEvent(ftxui::Renderer(m_introHost, render), [this](const ftxui::Event& event) {
             if (tooSmall())
                 return true;
             if (inIntro())
                 return m_intro.at(m_introIndex)->OnEvent(event);
-            if (!m_confirmingAbort)
+            if (!m_prompt)
                 return current()->OnEvent(event);
-            if (event == ftxui::Event::Character('y') || event == ftxui::Event::Return)
-                m_app.Exit();
-            else if (event == ftxui::Event::Character('n') || event == ftxui::Event::Escape)
-                m_confirmingAbort = false;
+            if (event == ftxui::Event::Return)
+                std::exchange(m_prompt, std::nullopt)->accept();
+            else if (event == ftxui::Event::Escape)
+                m_prompt.reset();
             return true;
         });
     }
@@ -152,7 +158,7 @@ private:
     bool m_splashSettled = false;
     bool m_inReview = false;
     bool m_confirmed = false;
-    bool m_confirmingAbort = false;
+    std::optional<Prompt> m_prompt;
     ReviewChoices m_initialChoices;
 
     [[nodiscard]] bool inIntro() const { return m_introIndex < m_intro.size(); }
@@ -191,12 +197,36 @@ private:
 
     void abort() {
         if (changed())
-            m_confirmingAbort = true;
+            m_prompt = Prompt{
+                .title = "Quit without applying?",
+                .lines = { u"Your changes will be lost."_s },
+                .keys = { { "Enter", "quit" }, { "Esc", "stay" } },
+                .accept =
+                    [this] {
+                        m_app.Exit();
+                    },
+            };
         else
             m_app.Exit();
     }
 
     [[nodiscard]] const ftxui::Component& current() const { return m_inReview ? m_reviewView : m_configureView; }
+
+    void confirm() {
+        const auto finish = [this] {
+            m_confirmed = true;
+            m_app.Exit();
+        };
+        if (m_review && m_review->warnsBackupOverwrite())
+            m_prompt = Prompt{
+                .title = "Overwrite the existing backup?",
+                .lines = { u"caelestia-backup.tar.zst will be replaced."_s },
+                .keys = { { "Enter", "overwrite" }, { "Esc", "back" } },
+                .accept = finish,
+            };
+        else
+            finish();
+    }
 
     void enterReview() {
         m_reviewView = nullptr;
@@ -209,8 +239,7 @@ private:
                 .confirmLabel = m_options.confirmLabel,
                 .confirm =
                     [this] {
-                        m_confirmed = true;
-                        m_app.Exit();
+                        confirm();
                     },
                 .changeComponents =
                     [this] {
