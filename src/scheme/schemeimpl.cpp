@@ -187,8 +187,12 @@ std::shared_ptr<lib::Scheme> resolveScheme(const std::optional<QString>& request
         name = state ? state->name : lib::defaultScheme().takeResult().name;
     }
 
-    return *name == k_dynamic ? lib::Scheme::forMedia(wallpaper::currentWallpaper()).takeResult()
-                              : lib::Scheme::forName(*name).takeResult();
+    auto scheme = *name == k_dynamic ? lib::Scheme::forMedia(wallpaper::currentWallpaper()).takeResult()
+                                     : lib::Scheme::forName(*name).takeResult();
+    if (!scheme)
+        throw std::runtime_error(*name == k_dynamic ? "Could not generate a scheme from the current wallpaper"
+                                                    : u"Scheme \"%1\" does not exist"_s.arg(*name).toStdString());
+    return scheme;
 }
 
 lib::Flavour resolveFlavour(const lib::Scheme& scheme, const std::optional<QString>& requested, QStringList& warnings) {
