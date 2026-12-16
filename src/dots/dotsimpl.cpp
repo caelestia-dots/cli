@@ -241,11 +241,7 @@ void applyDecision(
         waitForTransaction(context.backend->upgrade());
     }
 
-    // Save state/config files
     lib::saveState(context.state);
-    lib::saveConfig(decision.config);
-    for (auto it = decision.apps.cbegin(); it != decision.apps.cend(); ++it)
-        config::Config::instance().setValue(u"apps."_s + it.key(), QJsonArray::fromStringList(it.value()));
 
     // Overwrite plan file changes based on user choices
     const auto split = std::ranges::stable_partition(
@@ -257,6 +253,10 @@ void applyDecision(
 
     // Actually apply the changes
     runApplier(std::move(decision.plan), context, mode, traits.phase);
+
+    lib::saveConfig(decision.config);
+    for (auto it = decision.apps.cbegin(); it != decision.apps.cend(); ++it)
+        config::Config::instance().setValue(u"apps."_s + it.key(), QJsonArray::fromStringList(it.value()));
 
     for (const auto& line : traits.done)
         output::info(line);

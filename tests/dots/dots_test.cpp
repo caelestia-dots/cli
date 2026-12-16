@@ -214,6 +214,21 @@ private slots:
         QCOMPARE(configuredBrowser(), (QStringList{ u"web"_s }));
     }
 
+    void failedApplyLeavesConfigUntouched() {
+        setConfiguredBrowser();
+        const auto deployDir = m_env->at(u"deploy"_s);
+        QVERIFY(QDir().mkpath(deployDir));
+        QVERIFY(QFile::setPermissions(deployDir, QFile::ReadOwner | QFile::ExeOwner));
+
+        const auto result = run(dots::Command::Install, { .config = configFile({}), .noBackup = true });
+        QFile::setPermissions(deployDir, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        if (result.exit == 0)
+            QSKIP("permissions are not enforced");
+
+        QVERIFY(!QFile::exists(lib::configPath()));
+        QCOMPARE(configuredBrowser(), (QStringList{ u"mine"_s }));
+    }
+
     void installBacksUpConfig() {
         setConfiguredBrowser();
         const auto result = run(dots::Command::Install, { .config = configFile({}) });
