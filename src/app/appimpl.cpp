@@ -39,15 +39,32 @@ std::optional<QStringList> resolve(const QString& app, const QStringList& config
     return std::nullopt;
 }
 
+QStringList shellExec(const QStringList& shell, const QStringList& command) {
+    QStringList quoted;
+    for (auto arg : command)
+        quoted << u'\'' + arg.replace(u'\'', u"'\\''"_s) + u'\'';
+    return shell + QStringList{ u"-ic"_s, u"exec "_s + quoted.join(u' ') };
+}
+
 int launch(const LaunchArgs& args, const parser::Context& context) {
     if (args.app.isEmpty())
         return parser::usageError(context, u"the following arguments are required: APP"_s);
+    if (args.exec && args.app != u"terminal")
+        return parser::usageError(context, u"-e/--exec is only allowed with the terminal app"_s);
+    if (args.exec && args.args.isEmpty())
+        return parser::usageError(context, u"-e/--exec requires a command in ARGS"_s);
 
     const auto configured = common::appArgv(args.app);
     if (configured.isEmpty())
         return parser::usageError(context, u"unknown app: "_s + args.app);
 
-    const auto resolved = resolve(args.app, configured, args.args, programExists);
+    auto extra = args.args;
+    if (args.exec) {
+        const auto shell = resolve(u"shell"_s, common::appArgv(u"shell"_s), {}, programExists);
+        extra = shellExec(shell.value_or(QStringList()), extra);
+    }
+
+    const auto resolved = resolve(args.app, configured, extra, programExists);
     if (!resolved)
         return common::printError(
             u"Could not find the %1 program '%2'"_s.arg(args.app, configured.value(0)), context.json);
