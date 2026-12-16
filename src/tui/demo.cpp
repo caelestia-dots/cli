@@ -33,12 +33,16 @@ label = "Browser"
 default = ["firefox"]
 min = 1
 max = 2
+app = "browser"
 [[groups.members]]
 name = "firefox"
+exec = ["firefox"]
 [[groups.members]]
 name = "zen"
+exec = ["zen-browser"]
 [[groups.members]]
 name = "chromium"
+exec = ["chromium"]
 )";
 
 // files that exist show as modified
@@ -74,7 +78,7 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
     const auto manifest = dots::parseManifest(QString::fromUtf8(k_manifest));
     dots::Config config;
     config.groups[u"aur_helper"_s] = { u"paru"_s };
-    config.groups[u"browser"_s] = { u"firefox"_s };
+    config.groups[u"browser"_s] = { u"firefox"_s, u"zen"_s };
     const QTemporaryDir existing;
     auto greeting = installGreeting();
     greeting.first() += u" (demo)"_s;
@@ -89,8 +93,10 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
         .splash = true,
         .greeting = greeting,
         .review =
-            [&existing](const dots::Config& /*config*/) {
-                return demoReview(existing.path());
+            [&existing](const dots::Config& /*config*/, const QHash<QString, QStringList>& chosenApps) {
+                auto input = demoReview(existing.path());
+                input.appChanges = chosenApps;
+                return input;
             },
     });
 

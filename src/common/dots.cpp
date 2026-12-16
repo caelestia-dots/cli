@@ -30,6 +30,26 @@ packages::Backend* firstBackend(packages::Mode mode) {
     return available.isEmpty() ? nullptr : available.first();
 }
 
+QStringList appKeys(const dots::Manifest& manifest) {
+    QStringList keys;
+    for (const auto& group : manifest.groups) {
+        if (!group.app.isEmpty())
+            keys << group.app;
+    }
+    return keys;
+}
+
+QHash<QString, QStringList> appChanges(const dots::Manifest& manifest, const dots::Config& config,
+    const QHash<QString, QStringList>& current, const QHash<QString, QStringList>& chosen) {
+    auto out = manifest.appDefaults(config, current);
+    for (auto it = chosen.cbegin(); it != chosen.cend(); ++it)
+        out.insert(it.key(), it.value());
+    out.removeIf([&current](const auto& entry) {
+        return current.value(entry.key()) == entry.value();
+    });
+    return out;
+}
+
 void waitFor(const std::unique_ptr<packages::Transaction>& transaction) {
     QEventLoop loop;
     QObject::connect(transaction.get(), &packages::Transaction::outputLine, &loop, &output::info);

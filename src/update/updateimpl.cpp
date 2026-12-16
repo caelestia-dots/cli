@@ -1,17 +1,19 @@
 #include <qtextstream.h>
 
+#include <caelestia/dots/applier.hpp>
+#include <caelestia/dots/check.hpp>
+#include <caelestia/dots/config.hpp>
+#include <caelestia/dots/generator.hpp>
+#include <caelestia/dots/legacy.hpp>
+#include <caelestia/dots/plan.hpp>
+#include <caelestia/dots/state.hpp>
+#include <caelestia/packages/packages.hpp>
+
 #include <optional>
 #include <stdexcept>
 #include <utility>
 
-#include "caelestia/dots/applier.hpp"
-#include "caelestia/dots/check.hpp"
-#include "caelestia/dots/config.hpp"
-#include "caelestia/dots/generator.hpp"
-#include "caelestia/dots/legacy.hpp"
-#include "caelestia/dots/plan.hpp"
-#include "caelestia/dots/state.hpp"
-#include "caelestia/packages/packages.hpp"
+#include "common/apps.hpp"
 #include "common/dots.hpp"
 #include "common/error.hpp"
 #include "common/future.hpp"
@@ -58,6 +60,7 @@ public:
         m_manifest = common::manifestAt(*m_check.source, m_check.tipRev);
         const auto resolved = dots::Generator(m_manifest).resolve(m_check.reconcile, m_config);
         collectComponents();
+        m_currentApps = common::appArgvs(common::appKeys(m_manifest));
 
         auto input = review(resolved);
         if (tui::ReviewModel(input).nothingToDo()) {
@@ -80,6 +83,7 @@ private:
         dots::Config config;
         dots::Plan plan;
         tui::ReviewChoices choices;
+        QHash<QString, QStringList> apps;
     };
 
     bool m_interactive;
@@ -91,6 +95,7 @@ private:
     dots::Manifest m_manifest;
     dots::Validation m_validation;
     QHash<QString, QStringList> m_newMembers;
+    QHash<QString, QStringList> m_currentApps;
     QStringList m_removedComponents;
 
     static std::optional<dots::Config> migrateLegacy() {
@@ -130,7 +135,7 @@ private:
         return sorted(out);
     }
 
-    tui::ReviewInput review(const dots::Config& config) {
+    tui::ReviewInput review(const dots::Config& config, const QHash<QString, QStringList>& chosenApps = {}) {
         m_validation = dots::validate(m_manifest, config);
         auto plan = dots::plan(m_manifest, config, m_check.state, *m_check.source, m_check.tipRev, m_backend);
         const auto warnings = m_validation.errors + m_validation.warnings + plan.warnings + m_systemCheck.warnings;
@@ -141,6 +146,8 @@ private:
             .newComponents = newComponents(config),
             .removedComponents = m_removedComponents,
             .warnings = warnings,
+            .appChanges = common::appChanges(m_manifest, config, m_currentApps, chosenApps),
+            .currentApps = m_currentApps,
             .update = true,
         };
     }
@@ -152,15 +159,21 @@ private:
             .manifest = &m_manifest,
             .config = resolved,
             .newMembers = m_newMembers,
+            .currentApps = m_currentApps,
             .start = tui::FlowOptions::Start::Review,
             .review =
-                [this](const dots::Config& picked) {
-                    return review(picked);
+                [this](const dots::Config& picked, const QHash<QString, QStringList>& chosenApps) {
+                    return review(picked, chosenApps);
                 },
         });
         if (!result)
             return std::nullopt;
-        return Decision{ .config = result->config, .plan = result->plan, .choices = result->choices };
+        return Decision{
+            .config = result->config,
+            .plan = result->plan,
+            .choices = result->choices,
+            .apps = result->apps,
+        };
     }
 
     std::optional<Decision> decideByDefaults(tui::ReviewInput input) {
@@ -172,12 +185,18 @@ private:
         const tui::ReviewModel model(input);
         QTextStream out(stdout);
         out << model.text().join(u'\n') << u'\n';
-        return Decision{ .config = config, .plan = input.plan, .choices = model.choices() };
+        return Decision{
+            .config = config,
+            .plan = input.plan,
+            .choices = model.choices(),
+            .apps = input.appChanges,
+        };
     }
 
     void apply(Decision decision) {
         if (decision.config != m_config)
             dots::saveConfig(decision.config);
+        common::writeApps(decision.apps);
 
         if (!m_systemCheck.updates.isEmpty()) {
             output::log(u"Upgrading system packages..."_s);

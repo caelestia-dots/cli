@@ -149,6 +149,43 @@ private slots:
         QVERIFY(!ReviewModel(input).nothingToDo());
     }
 
+    void appChangesAreListedAndCountAsChanges() {
+        ReviewInput input;
+        input.appChanges = { { u"editor"_s, { u"foot"_s, u"nvim"_s } }, { u"browser"_s, { u"zen"_s } } };
+        const ReviewModel model(input);
+        QVERIFY(!model.nothingToDo());
+        const auto sections = model.sections();
+        QCOMPARE(sections.size(), 1);
+        QCOMPARE(sections.first().title, u"Default apps (2)"_s);
+        QCOMPARE(sections.first().lines, (QStringList{ u"browser: zen"_s, u"editor: foot nvim"_s }));
+        QCOMPARE(model.text(), (QStringList{ u"Default apps (2)"_s, u"  browser: zen"_s, u"  editor: foot nvim"_s }));
+    }
+
+    void installListsEveryDefaultApp() {
+        ReviewInput input;
+        input.currentApps = { { u"browser"_s, { u"firefox"_s } }, { u"shell"_s, { u"fish"_s } } };
+        input.appChanges = { { u"browser"_s, { u"zen"_s } } };
+        QCOMPARE(
+            ReviewModel(input).sections().constFirst().lines, (QStringList{ u"browser: zen"_s, u"shell: fish"_s }));
+
+        input.appChanges.clear();
+        const ReviewModel unchanged(input);
+        QCOMPARE(unchanged.sections().constFirst().lines, (QStringList{ u"browser: firefox"_s, u"shell: fish"_s }));
+        QVERIFY(unchanged.nothingToDo());
+    }
+
+    void updateListsChangedDefaultAppsOnly() {
+        ReviewInput input;
+        input.update = true;
+        input.currentApps = { { u"browser"_s, { u"firefox"_s } }, { u"shell"_s, { u"fish"_s } } };
+        input.appChanges = { { u"browser"_s, { u"zen"_s } }, { u"editor"_s, { u"foot"_s, u"nvim"_s } } };
+        QCOMPARE(ReviewModel(input).sections().constFirst().lines,
+            (QStringList{ u"browser: firefox -> zen"_s, u"editor: foot nvim"_s }));
+
+        input.appChanges.clear();
+        QVERIFY(ReviewModel(input).sections().isEmpty());
+    }
+
     void textMatchesSections() {
         const ReviewModel model(sample());
         const auto sections = model.sections();

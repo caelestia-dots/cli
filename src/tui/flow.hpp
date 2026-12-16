@@ -5,12 +5,13 @@
 #include <qstringlist.h>
 #include <qtypes.h>
 
+#include <caelestia/dots/config.hpp>
+#include <caelestia/dots/manifest.hpp>
+#include <caelestia/dots/plan.hpp>
+
 #include <functional>
 #include <optional>
 
-#include "caelestia/dots/config.hpp"
-#include "caelestia/dots/manifest.hpp"
-#include "caelestia/dots/plan.hpp"
 #include "tui/reviewmodel.hpp"
 
 namespace caelestia::cli::tui {
@@ -21,6 +22,7 @@ struct FlowOptions {
     const dots::Manifest* manifest = nullptr;
     dots::Config config;
     QHash<QString, QStringList> newMembers;
+    QHash<QString, QStringList> currentApps; // Configured argv per app
 
     enum class Start : quint8 {
         Configure,
@@ -31,14 +33,16 @@ struct FlowOptions {
     // shown after the splash when not empty; the first line is the heading
     QStringList greeting;
 
-    // plans for a config; called each time the review is entered
-    std::function<ReviewInput(const dots::Config&)> review;
+    // Plans for a config and the default apps the user chose; called each
+    // time the review is entered
+    std::function<ReviewInput(const dots::Config&, const QHash<QString, QStringList>&)> review;
 };
 
 struct FlowResult {
     dots::Config config;
     dots::Plan plan;
     ReviewChoices choices;
+    QHash<QString, QStringList> apps; // Default apps to write
 };
 
 // runs full screen until confirmed or aborted (nullopt)
