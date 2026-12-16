@@ -1,15 +1,13 @@
 #include <qfileinfo.h>
 #include <qstandardpaths.h>
 
-#include <caelestia/config/config.hpp>
 #include <unistd.h>
 
-#include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <utility>
 #include <vector>
 
+#include "common/apps.hpp"
 #include "common/error.hpp"
 #include "app.hpp"
 
@@ -18,20 +16,6 @@ namespace caelestia::cli::app {
 using Qt::StringLiterals::operator""_s;
 
 namespace {
-
-using Getter = QStringList (config::ConfigApps::*)() const;
-
-const QList<std::pair<QString, Getter>>& appTable() {
-    static const QList<std::pair<QString, Getter>> k_table{
-        { u"shell"_s, &config::ConfigApps::shell },
-        { u"terminal"_s, &config::ConfigApps::terminal },
-        { u"browser"_s, &config::ConfigApps::browser },
-        { u"editor"_s, &config::ConfigApps::editor },
-        { u"fileExplorer"_s, &config::ConfigApps::fileExplorer },
-        { u"audioSettings"_s, &config::ConfigApps::audioSettings },
-    };
-    return k_table;
-}
 
 bool programExists(const QString& program) {
     return !QStandardPaths::findExecutable(program).isEmpty() || QFileInfo(program).isExecutable();
@@ -43,13 +27,6 @@ QString fallbackShell() {
 }
 
 } // namespace
-
-QStringList appNames() {
-    QStringList names;
-    for (const auto& entry : appTable())
-        names << entry.first;
-    return names;
-}
 
 std::optional<QStringList> resolve(const QString& app, const QStringList& configured, const QStringList& extra,
     const std::function<bool(const QString&)>& exists) {
@@ -66,11 +43,10 @@ int launch(const LaunchArgs& args, const parser::Context& context) {
     if (args.app.isEmpty())
         return parser::usageError(context, u"the following arguments are required: APP"_s);
 
-    const auto entry = std::ranges::find(appTable(), args.app, &std::pair<QString, Getter>::first);
-    if (entry == appTable().end())
+    const auto configured = common::appArgv(args.app);
+    if (configured.isEmpty())
         return parser::usageError(context, u"unknown app: "_s + args.app);
 
-    const auto configured = (config::Config::instance().apps().*entry->second)();
     const auto resolved = resolve(args.app, configured, args.args, programExists);
     if (!resolved)
         return common::printError(

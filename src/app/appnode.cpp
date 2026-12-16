@@ -1,3 +1,4 @@
+#include "common/apps.hpp"
 #include "app.hpp"
 
 namespace caelestia::cli::app {
@@ -8,7 +9,7 @@ namespace {
 
 parser::Choices<QString> appChoices() {
     parser::Choices<QString> choices;
-    const auto names = appNames();
+    const auto names = common::appNames();
     for (const auto& name : names)
         choices.emplaceBack(name, name);
     return choices;

@@ -17,8 +17,6 @@ struct LaunchArgs {
 
 parser::NodePtr parserNode();
 
-QStringList appNames();
-
 std::optional<QStringList> resolve(const QString& app, const QStringList& configured, const QStringList& extra,
     const std::function<bool(const QString&)>& exists);
 
