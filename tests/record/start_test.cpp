@@ -84,6 +84,13 @@ private slots:
             recorderLine(), u"gpu-screen-recorder -w region -region 100x100+2600+10 -f 60 -o %1"_s.arg(outputPath()));
     }
 
+    void geometryImpliesRegion() {
+        serveMonitors();
+        QCOMPARE(startCmd({ .geometry = u"2600,10 100x100"_s }).exit, 0);
+        QCOMPARE(
+            recorderLine(), u"gpu-screen-recorder -w region -region 100x100+2600+10 -f 60 -o %1"_s.arg(outputPath()));
+    }
+
     void rejectsInvalidGeometry() {
         serveMonitors();
         const auto result = startCmd({ .target = common::Target::Region, .geometry = u"nonsense"_s }, true);
