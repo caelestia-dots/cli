@@ -65,6 +65,14 @@ std::optional<QImage> doLocalCapture(const Args& args) {
     return common::await(lib::capture(*geom));
 }
 
+void copyToClipboard(const QString& imagePath) {
+    QProcess proc;
+    proc.setProgram(u"wl-copy"_s);
+    proc.setArguments({ u"--type"_s, u"image/png"_s });
+    proc.setStandardInputFile(imagePath);
+    proc.startDetached();
+}
+
 int captureLocal(const Args& args, const parser::Context& context) {
     const auto img = doLocalCapture(args);
     if (!img) {
@@ -88,6 +96,8 @@ int captureLocal(const Args& args, const parser::Context& context) {
     if (cachePath.isEmpty()) {
         common::printError(u"Failed to cache screenshot"_s, context.json);
         ok = false;
+    } else if (args.clipboard) {
+        copyToClipboard(cachePath);
     }
 
     if (!args.savePath.isEmpty() && (!QFileInfo(args.savePath).dir().mkpath(u"."_s) || !img->save(args.savePath))) {
@@ -126,13 +136,8 @@ int saveCopyNotify(const ipc::Result<ipc::SaveResult>& scResult, const Args& arg
         return 0;
     }
 
-    if (args.clipboard) {
-        QProcess proc;
-        proc.setProgram(u"wl-copy"_s);
-        proc.setArguments({ u"--type"_s, u"image/png"_s });
-        proc.setStandardInputFile(cachePath);
-        proc.startDetached();
-    }
+    if (args.clipboard)
+        copyToClipboard(cachePath);
 
     if (args.edit && args.savePath.isEmpty())
         return pickAndSave(cachePath, args.clipboard, args.quiet, context.json);
