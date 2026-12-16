@@ -1,154 +1,163 @@
-set -l seen '__fish_seen_subcommand_from'
-set -l has_opt '__fish_contains_opt'
+function __caelestia_words
+    for token in (commandline -xpc)[2..]
+        string match -q -- '-*' $token; or echo $token
+    end
+end
 
-set -l commands shell toggle app scheme screenshot record clipboard emoji wallpaper resizer install update edit
-set -l not_seen "not $seen $commands"
+function __caelestia_in
+    set -l words (__caelestia_words)
+    set -l depth (count $argv)
+    test "$words[1..$depth]" = "$argv"
+end
+
+function __caelestia_at
+    test "$(__caelestia_words)" = "$argv"
+end
+
+function __caelestia_ipc
+    set -l words (__caelestia_words)
+    set -l target
+    caelestia shell ipc show 2>/dev/null | while read -l line
+        if set -l match (string match -r '^target (\S+)' -- $line)
+            set target $match[2]
+            test (count $words) -eq 2; and echo $target
+        else if test (count $words) -eq 3 -a "$target" = "$words[3]"
+            string replace -rf '^\s*function (\w+)\((.*)\).*' '$1\t$2' -- $line
+        end
+    end
+end
+
+set -l complete complete -c caelestia
+set -l seen '__fish_seen_subcommand_from'
+set -l in '__caelestia_in'
+set -l at '__caelestia_at'
 
 # Disable file completions
-complete -c caelestia -f
+$complete -f
 
-# Add help for any command
-complete -c caelestia -s 'h' -l 'help' -d 'Show help'
+# Global options
+$complete -s 'h' -l 'help' -d 'Show help'
+$complete -s 'j' -l 'json' -d 'Print machine-readable output'
+$complete -n $at -s 'v' -l 'version' -d 'Print the current version'
 
 # Subcommands
-complete -c caelestia -n $not_seen -a 'shell' -d 'Start the shell or message it'
-complete -c caelestia -n $not_seen -a 'toggle' -d 'Toggle a special workspace'
-complete -c caelestia -n $not_seen -a 'app' -d 'Launch a default app'
-complete -c caelestia -n $not_seen -a 'scheme' -d 'Manage the colour scheme'
-complete -c caelestia -n $not_seen -a 'screenshot' -d 'Take a screenshot'
-complete -c caelestia -n $not_seen -a 'record' -d 'Start a screen recording'
-complete -c caelestia -n $not_seen -a 'clipboard' -d 'Open clipboard history'
-complete -c caelestia -n $not_seen -a 'emoji' -d 'Emoji/glyph utilities'
-complete -c caelestia -n $not_seen -a 'wallpaper' -d 'Manage the wallpaper'
-complete -c caelestia -n $not_seen -a 'resizer' -d 'Window resizer'
-complete -c caelestia -n $not_seen -a 'install' -d 'Install the Caelestia dotfiles'
-complete -c caelestia -n $not_seen -a 'update' -d 'Update the Caelestia dotfiles'
-complete -c caelestia -n $not_seen -a 'edit' -d 'Change the components of the Caelestia dotfiles'
+$complete -n $at -a 'shell' -d 'Manage the shell'
+$complete -n $at -a 'toggle' -d 'Toggle a special workspace'
+$complete -n $at -a 'app' -d 'Launch a default app'
+$complete -n $at -a 'scheme' -d 'Manage the colour scheme'
+$complete -n $at -a 'screenshot' -d 'Take a screenshot'
+$complete -n $at -a 'record' -d 'Manage screen recording'
+$complete -n $at -a 'clipboard' -d 'Clipboard history'
+$complete -n $at -a 'emoji' -d 'Emoji/glyph utilities'
+$complete -n $at -a 'wallpaper' -d 'Manage the wallpaper'
+$complete -n $at -a 'install' -d 'Install Caelestia'
+$complete -n $at -a 'update' -d 'Update Caelestia'
+$complete -n $at -a 'edit' -d 'Edit your Caelestia configuration'
 
 # Shell
-set -l commands mpris drawers wallpaper notifs
-set -l not_seen "$seen shell && not $seen $commands"
-complete -c caelestia -n $not_seen -s 'd' -l 'daemon' -d 'Start the shell detached'
-complete -c caelestia -n $not_seen -s 'r' -l 'restart' -d 'Kill and restart the shell'
-complete -c caelestia -n $not_seen -s 's' -l 'show' -d 'Print all IPC commands'
-complete -c caelestia -n $not_seen -s 'l' -l 'log' -d 'Print the shell log'
-complete -c caelestia -n $not_seen -l 'log-rules' -d 'Log rules to apply'
-complete -c caelestia -n $not_seen -a 'mpris' -d 'Mpris control'
-complete -c caelestia -n $not_seen -a 'drawers' -d 'Toggle drawers'
-complete -c caelestia -n $not_seen -a 'wallpaper' -d 'Wallpaper control (for internal use)'
-complete -c caelestia -n $not_seen -a 'notifs' -d 'Notification control'
+$complete -n "$at shell" -a 'start' -d 'Start the shell'
+$complete -n "$at shell" -a 'restart' -d 'Kill and restart the shell'
+$complete -n "$at shell" -a 'stop' -d 'Kill the shell'
+$complete -n "$at shell" -a 'log' -d 'Print the shell log'
+$complete -n "$at shell" -a 'ipc' -d 'Send a message to the shell, or list IPC commands'
 
-set -l commands getActive play pause playPause stop next previous list
-set -l not_seen "$seen shell && $seen mpris && not $seen $commands"
-complete -c caelestia -n $not_seen -a 'play' -d 'Play media'
-complete -c caelestia -n $not_seen -a 'pause' -d 'Pause media'
-complete -c caelestia -n $not_seen -a 'playPause' -d 'Play/pause media'
-complete -c caelestia -n $not_seen -a 'next' -d 'Skip to next song'
-complete -c caelestia -n $not_seen -a 'previous' -d 'Go to previous song'
-complete -c caelestia -n $not_seen -a 'stop' -d 'Stop media'
-complete -c caelestia -n $not_seen -a 'list' -d 'List media players'
-complete -c caelestia -n $not_seen -a 'getActive' -d 'Get a property from the active MPRIS player'
+for command in start restart
+    $complete -n "$in shell $command" -s 'd' -l 'daemon' -d 'Start the shell detached'
+end
+for command in start restart log
+    $complete -n "$in shell $command" -l 'log-rules' -d 'Log rules to apply' -r
+end
 
-set -l commands trackTitle trackArtist trackAlbum position length identity
-set -l not_seen "$seen shell && $seen mpris && $seen getActive && not $seen $commands"
-complete -c caelestia -n $not_seen -a 'trackTitle' -d 'Track title'
-complete -c caelestia -n $not_seen -a 'trackArtist' -d 'Track artist'
-complete -c caelestia -n $not_seen -a 'trackAlbum' -d 'Track album'
-complete -c caelestia -n $not_seen -a 'position' -d 'Track position'
-complete -c caelestia -n $not_seen -a 'length' -d 'Track length'
-complete -c caelestia -n $not_seen -a 'identity' -d 'Player identity'
-
-set -l commands list toggle
-set -l not_seen "$seen shell && $seen drawers && not $seen $commands"
-complete -c caelestia -n $not_seen -a 'list' -d 'List togglable drawers'
-complete -c caelestia -n $not_seen -a 'toggle' -d 'Toggle a drawer'
-
-set -l commands (caelestia shell drawers list 2> /dev/null)
-complete -c caelestia -n "$seen shell && $seen drawers && $seen toggle && not $seen $commands" -a "$commands" -d 'drawer'
-
-set -l commands list get set
-set -l not_seen "$seen shell && $seen wallpaper && not $seen $commands"
-complete -c caelestia -n $not_seen -a 'list' -d 'List wallpapers'
-complete -c caelestia -n $not_seen -a 'get' -d 'Get current wallpaper path'
-complete -c caelestia -n $not_seen -a 'set' -d 'Change wallpaper'
-complete -c caelestia -n "$seen shell && $seen wallpaper && $seen set" -F
-
-complete -c caelestia -n "$seen shell && $seen notifs && not $seen clear" -a 'clear' -d 'Clear popup notifications'
+$complete -n "$in shell ipc" -a '(__caelestia_ipc)'
 
 # Toggles
 set -l commands communication music specialws sysmon todo
-complete -c caelestia -n "$seen toggle && not $seen drawers && not $seen $commands" -a "$commands" -d 'toggle'
+$complete -n "$at toggle" -a "$commands" -d 'workspace'
 
 # App
 set -l commands shell terminal browser editor fileExplorer audioSettings
-complete -c caelestia -n "$seen app && not $seen $commands" -a "$commands" -d 'app'
-complete -c caelestia -n "$seen app && not $seen $commands" -s 'e' -l 'exec' -d 'Run args as a command in a terminal'
+$complete -n "$at app" -a "$commands" -d 'app'
+$complete -n "$at app" -s 'e' -l 'exec' -d 'Run args as a command in a terminal'
+$complete -n "$in app && test (count (__caelestia_words)) -gt 1" -F
 
 # Scheme
-set -l commands list get set
-set -l not_seen "$seen scheme && not $seen $commands"
-complete -c caelestia -n $not_seen -a 'list' -d 'List available schemes'
-complete -c caelestia -n $not_seen -a 'get' -d 'Get scheme properties'
-complete -c caelestia -n $not_seen -a 'set' -d 'Set the current scheme'
+$complete -n "$at scheme" -a 'list' -d 'List available schemes'
+$complete -n "$at scheme" -a 'get' -d 'Get scheme properties'
+$complete -n "$at scheme" -a 'set' -d 'Set the current scheme'
+$complete -n "$at scheme" -a 'random' -d 'Switch to a random scheme'
 
-complete -c caelestia -n "$seen scheme && $seen list" -s 'n' -l 'names' -d 'List scheme names'
-complete -c caelestia -n "$seen scheme && $seen list" -s 'f' -l 'flavours' -d 'List scheme flavours'
-complete -c caelestia -n "$seen scheme && $seen list" -s 'm' -l 'modes' -d 'List scheme modes'
-complete -c caelestia -n "$seen scheme && $seen list" -s 'v' -l 'variants' -d 'List scheme variants'
+$complete -n "$in scheme list" -s 'n' -l 'names' -d 'List scheme names'
+$complete -n "$in scheme list" -s 'f' -l 'flavours' -d 'List scheme flavours'
+$complete -n "$in scheme list" -s 'm' -l 'modes' -d 'List scheme modes'
 
-complete -c caelestia -n "$seen scheme && $seen get" -s 'n' -l 'name' -d 'Get scheme name'
-complete -c caelestia -n "$seen scheme && $seen get" -s 'f' -l 'flavour' -d 'Get scheme flavour'
-complete -c caelestia -n "$seen scheme && $seen get" -s 'm' -l 'mode' -d 'Get scheme mode'
-complete -c caelestia -n "$seen scheme && $seen get" -s 'v' -l 'variant' -d 'Get scheme variant'
+$complete -n "$in scheme get" -s 'n' -l 'name' -d 'Print the current scheme name'
+$complete -n "$in scheme get" -s 'f' -l 'flavour' -d 'Print the current scheme flavour'
+$complete -n "$in scheme get" -s 'm' -l 'mode' -d 'Print the current scheme mode'
 
-complete -c caelestia -n "$seen scheme && $seen set" -l 'notify' -d 'Send a notification on error'
-complete -c caelestia -n "$seen scheme && $seen set" -s 'r' -l 'random' -d 'Switch to a random scheme'
-complete -c caelestia -n "$seen scheme && $seen set" -s 'n' -l 'name' -d 'Set scheme name' -a "$(caelestia scheme list -n)" -r
-complete -c caelestia -n "$seen scheme && $seen set" -s 'f' -l 'flavour' -d 'Set scheme flavour' -a "$(caelestia scheme list -f)" -r
-complete -c caelestia -n "$seen scheme && $seen set" -s 'm' -l 'mode' -d 'Set scheme mode' -a "$(caelestia scheme list -m)" -r
-complete -c caelestia -n "$seen scheme && $seen set" -s 'v' -l 'variant' -d 'Set scheme variant' -a "$(caelestia scheme list -v)" -r
+$complete -n "$in scheme set" -s 'n' -l 'name' -d 'The name of the scheme to switch to' -xa '(caelestia scheme list -n)'
+$complete -n "$in scheme set" -s 'f' -l 'flavour' -d 'The flavour to switch to' -xa '(caelestia scheme list -f)'
+$complete -n "$in scheme set" -s 'm' -l 'mode' -d 'The mode to switch to' -xa 'dark light'
 
 # Screenshot
-complete -c caelestia -n "$seen screenshot" -s 'r' -l 'region' -d 'Capture region'
-complete -c caelestia -n "$seen screenshot" -s 'f' -l 'freeze' -d 'Freeze while selecting region'
+set -l targets screen region
+$complete -n "$in screenshot && not $seen $targets" -a "$targets" -d 'target'
+$complete -n "$in screenshot" -s 'g' -l 'geometry' -d "Capture a fixed region ('X,Y WxH')" -x
+$complete -n "$in screenshot" -s 's' -l 'save' -d 'Save to a path' -rF
+$complete -n "$in screenshot" -s 'e' -l 'edit' -d 'Annotate the captured image'
+$complete -n "$in screenshot" -s 'c' -l 'clipboard' -d 'Copy to clipboard'
+$complete -n "$in screenshot" -s 'q' -l 'quiet' -d "Don't send a notification"
 
 # Record
-complete -c caelestia -n "$seen record" -s 'r' -l 'region' -d 'Capture region'
-complete -c caelestia -n "$seen record" -s 's' -l 'sound' -d 'Capture sound'
-complete -c caelestia -n "$seen record" -s 'c' -l 'clipboard' -d 'Copy recording path to clipboard'
+$complete -n "$at record" -a 'start' -d 'Start a recording'
+$complete -n "$at record" -a 'toggle' -d 'Start a recording, or stop the current one'
+$complete -n "$at record" -a 'stop' -d 'Stop the recording'
+$complete -n "$at record" -a 'pause' -d 'Pause the recording'
+$complete -n "$at record" -a 'resume' -d 'Resume the recording'
+$complete -n "$at record" -a 'toggle-pause' -d 'Pause or resume the recording'
+
+for command in start toggle stop pause resume toggle-pause
+    $complete -n "$in record $command" -s 'q' -l 'quiet' -d "Don't send a notification"
+end
+for command in start toggle
+    $complete -n "$in record $command && not $seen $targets" -a "$targets" -d 'target'
+    $complete -n "$in record $command" -s 'g' -l 'geometry' -d "Record a fixed region ('X,Y WxH')" -x
+    $complete -n "$in record $command" -s 's' -l 'sound' -d 'Record audio'
+    $complete -n "$in record $command" -s 'c' -l 'clipboard' -d 'Copy the recording path to the clipboard'
+end
 
 # Clipboard
-complete -c caelestia -n "$seen clipboard" -s 'd' -l 'delete' -d 'Delete from cliboard history'
-
-# Wallpaper
-complete -c caelestia -n "$seen wallpaper" -s 'p' -l 'print' -d 'Print the scheme for a wallpaper' -rF
-complete -c caelestia -n "$seen wallpaper" -s 'r' -l 'random' -d 'Switch to a random wallpaper' -rF
-complete -c caelestia -n "$seen wallpaper" -s 'f' -l 'file' -d 'The file to switch to' -rF
-complete -c caelestia -n "$seen wallpaper" -s 'n' -l 'no-filter' -d 'Do not filter by size'
-complete -c caelestia -n "$seen wallpaper" -s 't' -l 'threshold' -d 'The threshold to filter by' -r
-complete -c caelestia -n "$seen wallpaper" -s 'N' -l 'no-smart' -d 'Disable smart mode switching'
+$complete -n "$at clipboard" -a 'pick' -d 'Open the clipboard history picker'
+$complete -n "$at clipboard" -a 'delete' -d 'Delete entries from the clipboard history'
 
 # Emoji
-complete -c caelestia -n "$seen emoji" -s 'p' -l 'picker' -d 'Open emoji/glyph picker'
-complete -c caelestia -n "$seen emoji" -s 'f' -l 'fetch' -d 'Fetch emoji/glyph data from remote'
+$complete -n "$at emoji" -a 'list' -d 'Print the emoji/glyph data'
+$complete -n "$at emoji" -a 'pick' -d 'Open the emoji/glyph picker'
 
-# Resizer
-complete -c caelestia -n "$seen resizer" -s 'd' -l 'daemon' -d 'Start in daemon mode'
-complete -c caelestia -n "$seen resizer" -a 'pip' -d 'Quick pip mode'
-complete -c caelestia -n "$seen resizer" -a 'active' -d 'Select the active window'
+# Wallpaper
+$complete -n "$at wallpaper" -a 'get' -d 'Print the current wallpaper path'
+$complete -n "$at wallpaper" -a 'set' -d 'Switch to a wallpaper'
+$complete -n "$at wallpaper" -a 'random' -d 'Switch to a random wallpaper'
+
+$complete -n "$in wallpaper set" -F
+$complete -n "$in wallpaper random" -a '(__fish_complete_directories)'
+for command in set random
+    $complete -n "$in wallpaper $command" -l 'no-smart' -d 'Do not change the scheme mode based on wallpaper colour'
+end
 
 # Install
-complete -c caelestia -n "$seen install" -l 'config' -d 'JSON file choosing the components' -r -F
-complete -c caelestia -n "$seen install" -l 'no-upgrade' -d 'Do not upgrade system packages'
-complete -c caelestia -n "$seen install" -l 'no-backup' -d 'Do not back up the files to overwrite'
-complete -c caelestia -n "$seen install" -l 'noconfirm' -d 'Use defaults for all prompts'
+$complete -n "$in install" -l 'source' -d 'Use a custom dots source' -x
+$complete -n "$in install" -l 'branch' -d 'Use a custom dots branch' -x
+$complete -n "$in install" -l 'config' -d 'A JSON file with the config to install' -rF
+$complete -n "$in install" -l 'no-backup' -d 'Do not back up the files to overwrite'
+$complete -n "$in install" -l 'no-upgrade' -d 'Do not upgrade system packages'
+$complete -n "$in install" -l 'noconfirm' -d 'Use defaults for all prompts'
 
 # Update
-complete -c caelestia -n "$seen update" -l 'source' -d 'Move to another dots source' -r
-complete -c caelestia -n "$seen update" -l 'branch' -d 'Move to another dots branch' -r
-complete -c caelestia -n "$seen update" -l 'no-upgrade' -d 'Do not upgrade system packages'
-complete -c caelestia -n "$seen update" -l 'noconfirm' -d 'Use defaults for all prompts'
+$complete -n "$in update" -l 'source' -d 'Move to another dots source' -x
+$complete -n "$in update" -l 'branch' -d 'Move to another dots branch' -x
+$complete -n "$in update" -l 'no-upgrade' -d 'Do not upgrade system packages'
+$complete -n "$in update" -l 'noconfirm' -d 'Use defaults for all prompts'
 
 # Edit
-complete -c caelestia -n "$seen edit" -l 'config' -d 'JSON file choosing the components' -r -F
-complete -c caelestia -n "$seen edit" -l 'noconfirm' -d 'Use defaults for all prompts'
+$complete -n "$in edit" -l 'config' -d 'A JSON file with the new config' -rF
+$complete -n "$in edit" -l 'noconfirm' -d 'Use defaults for all prompts'
