@@ -98,6 +98,25 @@ private slots:
         QCOMPARE(result.out, u"Scheme set to catppuccin (mocha, dark)\n"_s);
     }
 
+    void failsWhenSavedSchemeIsGone() {
+        seedScheme(u"gone"_s, u"default"_s, Mode::Dark);
+        const auto result = set({ .mode = Mode::Light });
+        QCOMPARE(result.exit, 1);
+        QCOMPARE(result.err, u"Scheme \"gone\" does not exist\n"_s);
+    }
+
+    void failsWhenWallpaperHasNoColours() {
+        QImage clear(8, 8, QImage::Format_ARGB32);
+        clear.fill(Qt::transparent);
+        const auto image = path(u"clear.png"_s);
+        QVERIFY(clear.save(image));
+        writeFile(caelestia::wallpaper::statePath(), image.toUtf8());
+
+        const auto result = set({ .name = u"dynamic"_s });
+        QCOMPARE(result.exit, 1);
+        QCOMPARE(result.err, u"Could not generate a scheme from the current wallpaper\n"_s);
+    }
+
     void warnsOnUnknownFlavour() {
         const auto result = set({ .name = u"catppuccin"_s, .flavour = u"nope"_s });
         QCOMPARE(result.exit, 0);
