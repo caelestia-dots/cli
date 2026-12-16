@@ -223,6 +223,9 @@ lib::Mode resolveMode(const QString& schemeName, const lib::Flavour& flavour, co
         warnings << u"\"%1\" is not a mode of scheme %2 (%3)"_s.arg(
             lib::modeName(*requested), schemeName, flavour.name());
 
+    if (const auto state = lib::loadStateRef(); state && flavour.modes().contains(state->mode))
+        return state->mode;
+
     return flavour.defaultMode();
 }
 
