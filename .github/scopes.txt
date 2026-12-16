@@ -1,19 +1,16 @@
+app
 clipboard
+dots
 emoji
-install
 record
-resizer
 scheme
 screenshot
 shell
-update
+toggle
 wallpaper
 
-dots
-colour
+common
+completions
 nix
 parser
-schemes
-templates
-theme
-utils
+tui
