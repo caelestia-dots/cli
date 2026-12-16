@@ -114,13 +114,18 @@ private:
     ClickTracker m_clicks;
 
     [[nodiscard]] Hints keys() const {
-        if (m_focus == Focus::Items)
-            return {
+        if (m_focus == Focus::Items) {
+            Hints items{
                 { "Up/Down", "move" },
                 { "Space", "toggle" },
-                { "Left/Right/1-3", "pane" },
-                { "q", "abort" },
             };
+            const auto* group = currentGroup();
+            if (group != nullptr && !m_model.defaultMember(group->name).isEmpty())
+                items.emplace_back("d", "default");
+            items.emplace_back("Left/Right/1-3", "pane");
+            items.emplace_back("q", "abort");
+            return items;
+        }
         return {
             { "Up/Down", "move" },
             { "Enter", m_focus == Focus::Groups ? "open" : "select" },
@@ -258,6 +263,8 @@ private:
             };
             if (m_model.isNew(group->name, name))
                 parts.push_back(ftxui::text(" (new)") | ftxui::color(ftxui::Color::Yellow));
+            if (m_model.defaultMember(group->name) == name)
+                parts.push_back(ftxui::text(" (default)") | ftxui::color(m_theme.accent));
             auto line = ftxui::hbox(std::move(parts));
             if (maxed && !on)
                 line = line | ftxui::dim;
@@ -350,6 +357,8 @@ private:
             selectMember(*group, nextMember(*group, m_member, -1));
         } else if (event == ftxui::Event::Character(' ') || event == ftxui::Event::Return) {
             m_model.toggle(group->name, group->members.at(m_member).name);
+        } else if (event == ftxui::Event::Character('d')) {
+            m_model.setDefault(group->name, group->members.at(m_member).name);
         } else {
             return false;
         }

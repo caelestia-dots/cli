@@ -1,12 +1,12 @@
 #include <qtest.h>
 
+#include <caelestia/dots/config.hpp>
+#include <caelestia/dots/manifest.hpp>
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/terminal.hpp>
 
-#include "caelestia/dots/config.hpp"
-#include "caelestia/dots/manifest.hpp"
 #include "tui/configuremodel.hpp"
 #include "tui/configureview.hpp"
 #include "tui/reviewmodel.hpp"
@@ -346,6 +346,39 @@ name = "c"
         QVERIFY(!model.picked(u"extras"_s, u"c"_s));
         press(view, Event::ArrowDown, 2);
         QVERIFY(shows(view, u">[x] b"_s));
+    }
+
+    void configureMarksTheDefaultApp() {
+        const auto manifest = caelestia::dots::parseManifest(QString::fromUtf8(R"(
+version = 1
+[[groups]]
+name = "editor"
+app = "editor"
+[[groups.members]]
+name = "micro"
+exec = ["micro"]
+[[groups.members]]
+name = "nvim"
+exec = ["nvim"]
+)"));
+        Config config;
+        config.groups[u"editor"_s] = { u"micro"_s };
+        ConfigureModel model(manifest, config);
+        const auto view = configureView(model, m_theme, {});
+
+        press(view, Event::Return);
+        QVERIFY(!shows(view, u"(default)"_s));
+        QVERIFY(!shows(view, u"d default"_s));
+        press(view, Event::ArrowDown);
+        press(view, Event::Character(' '));
+        QVERIFY(shows(view, u"d default"_s));
+        QVERIFY(shows(view, u"micro (default)"_s));
+        QVERIFY(!shows(view, u"nvim (default)"_s));
+
+        press(view, Event::Character('d'));
+        QVERIFY(shows(view, u"nvim (default)"_s));
+        QVERIFY(!shows(view, u"micro (default)"_s));
+        QCOMPARE(model.chosenApps(), (QHash<QString, QStringList>{ { u"editor"_s, { u"nvim"_s } } }));
     }
 
     void configureAbortsFromPane() {

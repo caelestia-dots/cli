@@ -1,7 +1,8 @@
 #include <qtest.h>
 
-#include "caelestia/dots/config.hpp"
-#include "caelestia/dots/manifest.hpp"
+#include <caelestia/dots/config.hpp>
+#include <caelestia/dots/manifest.hpp>
+
 #include "tui/configuremodel.hpp"
 
 using caelestia::cli::tui::ConfigureModel;
@@ -44,11 +45,48 @@ name = "a"
 name = "b"
 )";
 
+constexpr auto k_appManifest = R"(
+version = 1
+
+[[groups]]
+name = "editor"
+app = "editor"
+[[groups.members]]
+name = "micro"
+exec = ["micro"]
+[[groups.members]]
+name = "nvim"
+exec = ["foot", "nvim"]
+[[groups.members]]
+name = "zed"
+exec = ["zeditor"]
+[[groups.members]]
+name = "notes"
+
+[[groups]]
+name = "tools"
+[[groups.members]]
+name = "a"
+exec = ["a"]
+[[groups.members]]
+name = "b"
+exec = ["b"]
+)";
+
 class ConfigureModelTest : public QObject {
     Q_OBJECT
 
 private:
     Manifest m_manifest = caelestia::dots::parseManifest(QString::fromUtf8(k_manifest));
+
+    Manifest m_appManifest = caelestia::dots::parseManifest(QString::fromUtf8(k_appManifest));
+
+    [[nodiscard]] static Config picks(const QSet<QString>& editor) {
+        Config config;
+        config.groups[u"editor"_s] = editor;
+        config.groups[u"tools"_s] = { u"a"_s, u"b"_s };
+        return config;
+    }
 
     [[nodiscard]] Config initial() const {
         Config config;
@@ -135,6 +173,73 @@ private slots:
         QVERIFY(model.isNew(u"browser"_s, u"zen"_s));
         QVERIFY(!model.isNew(u"browser"_s, u"firefox"_s));
         QVERIFY(!model.isNew(u"extras"_s, u"zen"_s));
+    }
+
+    void defaultPreselectsTheSetMember() {
+        const ConfigureModel model(
+            m_appManifest, picks({ u"micro"_s, u"nvim"_s }), {}, { { u"editor"_s, { u"foot"_s, u"nvim"_s } } });
+        QCOMPARE(model.defaultMember(u"editor"_s), u"nvim"_s);
+        QVERIFY(model.chosenApps().isEmpty());
+    }
+
+    void defaultFallsBackToFirstPickedExec() {
+        const QSet<QString> editor{ u"zed"_s, u"nvim"_s, u"notes"_s };
+        const ConfigureModel unset(m_appManifest, picks(editor));
+        QCOMPARE(unset.defaultMember(u"editor"_s), u"nvim"_s);
+
+        const ConfigureModel unmanaged(m_appManifest, picks(editor), {}, { { u"editor"_s, { u"vim"_s } } });
+        QCOMPARE(unmanaged.defaultMember(u"editor"_s), u"nvim"_s);
+        QVERIFY(unmanaged.chosenApps().isEmpty());
+    }
+
+    void defaultMovesWhenUnpicked() {
+        ConfigureModel model(
+            m_appManifest, picks({ u"micro"_s, u"nvim"_s, u"zed"_s }), {}, { { u"editor"_s, { u"zeditor"_s } } });
+        QCOMPARE(model.defaultMember(u"editor"_s), u"zed"_s);
+        QVERIFY(model.toggle(u"editor"_s, u"zed"_s));
+        QCOMPARE(model.defaultMember(u"editor"_s), u"micro"_s);
+
+        QVERIFY(model.toggle(u"editor"_s, u"micro"_s));
+        QVERIFY(model.defaultMember(u"editor"_s).isEmpty());
+        QVERIFY(model.toggle(u"editor"_s, u"micro"_s));
+        QCOMPARE(model.defaultMember(u"editor"_s), u"nvim"_s);
+    }
+
+    void defaultAbsentWithoutChoice() {
+        ConfigureModel model(m_appManifest, picks({ u"micro"_s, u"notes"_s }));
+        QVERIFY(model.defaultMember(u"editor"_s).isEmpty());
+        QVERIFY(model.defaultMember(u"tools"_s).isEmpty());
+        QVERIFY(model.defaultMember(u"missing"_s).isEmpty());
+        QVERIFY(!model.setDefault(u"tools"_s, u"a"_s));
+        QVERIFY(!model.setDefault(u"editor"_s, u"micro"_s));
+
+        QVERIFY(model.toggle(u"editor"_s, u"micro"_s));
+        QVERIFY(model.defaultMember(u"editor"_s).isEmpty());
+    }
+
+    void setDefaultRefusesMembersThatCannotBeDefault() {
+        ConfigureModel model(m_appManifest, picks({ u"micro"_s, u"nvim"_s, u"notes"_s }));
+        QVERIFY(!model.setDefault(u"editor"_s, u"notes"_s));
+        QVERIFY(!model.setDefault(u"editor"_s, u"zed"_s));
+        QVERIFY(!model.setDefault(u"editor"_s, u"missing"_s));
+        QVERIFY(model.chosenApps().isEmpty());
+    }
+
+    void chosenDefaultIsReported() {
+        ConfigureModel model(m_appManifest, picks({ u"micro"_s, u"nvim"_s }), {}, { { u"editor"_s, { u"vim"_s } } });
+        QVERIFY(model.setDefault(u"editor"_s, u"nvim"_s));
+        QCOMPARE(model.defaultMember(u"editor"_s), u"nvim"_s);
+        QCOMPARE(model.chosenApps(), (QHash<QString, QStringList>{ { u"editor"_s, { u"foot"_s, u"nvim"_s } } }));
+    }
+
+    void chosenDefaultFollowsTheMarker() {
+        ConfigureModel model(m_appManifest, picks({ u"micro"_s, u"nvim"_s, u"zed"_s }));
+        QVERIFY(model.setDefault(u"editor"_s, u"zed"_s));
+        QVERIFY(model.toggle(u"editor"_s, u"zed"_s));
+        QCOMPARE(model.chosenApps(), (QHash<QString, QStringList>{ { u"editor"_s, { u"micro"_s } } }));
+
+        QVERIFY(model.toggle(u"editor"_s, u"nvim"_s));
+        QVERIFY(model.chosenApps().isEmpty());
     }
 };
 

@@ -50,6 +50,24 @@ ReviewSection components(const ReviewInput& input) {
     return out;
 }
 
+QStringList appLines(const ReviewInput& input) {
+    QStringList out;
+    if (input.update) {
+        for (auto it = input.appChanges.cbegin(); it != input.appChanges.cend(); ++it) {
+            const auto old = input.currentApps.value(it.key()).join(u' ');
+            const auto now = it.value().join(u' ');
+            out << (old.isEmpty() ? u"%1: %2"_s.arg(it.key(), now) : u"%1: %2 -> %3"_s.arg(it.key(), old, now));
+        }
+    } else {
+        auto apps = input.currentApps;
+        apps.insert(input.appChanges);
+        for (auto it = apps.cbegin(); it != apps.cend(); ++it)
+            out << u"%1: %2"_s.arg(it.key(), it.value().join(u' '));
+    }
+    out.sort();
+    return out;
+}
+
 } // namespace
 
 ReviewModel::ReviewModel(ReviewInput input)
@@ -77,6 +95,7 @@ QList<ReviewSection> ReviewModel::sections() const {
             .lineKinds = {},
             .toggle = ReviewSection::Toggle::Removal,
         },
+        { .title = u"Default apps"_s, .lines = appLines(m_input), .kind = Kind::Plain },
         m_fileChanges,
         {
             .title = u"Overwrite conflicts"_s,
@@ -140,7 +159,7 @@ void ReviewModel::toggleBackup() {
 
 bool ReviewModel::nothingToDo() const {
     return m_input.plan.isEmpty() && m_input.systemUpdates.isEmpty() && m_input.subjects.isEmpty() &&
-           m_input.newComponents.isEmpty() && m_input.removedComponents.isEmpty();
+           m_input.newComponents.isEmpty() && m_input.removedComponents.isEmpty() && m_input.appChanges.isEmpty();
 }
 
 ReviewChoices ReviewModel::choices() const {

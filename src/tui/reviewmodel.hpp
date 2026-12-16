@@ -1,25 +1,28 @@
 #pragma once
 
+#include <qhash.h>
 #include <qlist.h>
 #include <qstring.h>
 #include <qstringlist.h>
 #include <qtypes.h>
 
-#include "caelestia/dots/plan.hpp"
-#include "caelestia/packages/packages.hpp"
+#include <caelestia/dots/plan.hpp>
+#include <caelestia/packages/packages.hpp>
 
 namespace caelestia::cli::tui {
 
 struct ReviewInput {
     dots::Plan plan;
-    QList<packages::Update> systemUpdates; // update only
-    QStringList subjects;                  // update only
-    QStringList newComponents;             // update only
-    QStringList removedComponents;         // update only
-    QStringList warnings;                  // validation + plan
+    QList<packages::Update> systemUpdates;   // update only
+    QStringList subjects;                    // update only
+    QStringList newComponents;               // update only
+    QStringList removedComponents;           // update only
+    QStringList warnings;                    // validation + plan
+    QHash<QString, QStringList> appChanges;  // App -> argv to write to config.json
+    QHash<QString, QStringList> currentApps; // Configured argv per app before this run
     bool offerBackup = false;
     bool backupExists = false;
-    bool update = false; // lists newComponents instead of every enabled one
+    bool update = false; // Lists only what changes: new components, changed default apps
 };
 
 struct ReviewChoices {

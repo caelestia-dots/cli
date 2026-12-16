@@ -44,7 +44,7 @@ public:
         : m_options(options)
         , m_theme(std::move(theme))
         , m_app(app)
-        , m_configure(*options.manifest, options.config, options.newMembers) {
+        , m_configure(*options.manifest, options.config, options.newMembers, options.currentApps) {
         m_configureView = configureView(m_configure, m_theme,
             {
                 .title = m_options.title,
@@ -128,7 +128,12 @@ public:
     [[nodiscard]] std::optional<FlowResult> result() const {
         if (!m_confirmed || !m_review)
             return std::nullopt;
-        return FlowResult{ .config = m_configure.config(), .plan = m_input.plan, .choices = m_review->choices() };
+        return FlowResult{
+            .config = m_configure.config(),
+            .plan = m_input.plan,
+            .choices = m_review->choices(),
+            .apps = m_input.appChanges,
+        };
     }
 
 private:
@@ -180,7 +185,8 @@ private:
     }
 
     [[nodiscard]] bool changed() const {
-        return m_configure.config() != m_options.config || (m_review && m_review->choices() != m_initialChoices);
+        return m_configure.config() != m_options.config || !m_configure.chosenApps().isEmpty() ||
+               (m_review && m_review->choices() != m_initialChoices);
     }
 
     void abort() {
@@ -194,7 +200,7 @@ private:
 
     void enterReview() {
         m_reviewView = nullptr;
-        m_input = m_options.review(m_configure.config());
+        m_input = m_options.review(m_configure.config(), m_configure.chosenApps());
         m_review.emplace(m_input);
         m_initialChoices = m_review->choices();
         m_reviewView = reviewView(*m_review, m_theme,

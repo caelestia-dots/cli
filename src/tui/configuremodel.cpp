@@ -2,19 +2,24 @@
 
 #include <qstringbuilder.h>
 
+#include <caelestia/dots/generator.hpp>
+
 #include <algorithm>
 #include <utility>
-
-#include "caelestia/dots/generator.hpp"
 
 using Qt::StringLiterals::operator""_s;
 
 namespace caelestia::cli::tui {
 
-ConfigureModel::ConfigureModel(dots::Manifest manifest, dots::Config initial, QHash<QString, QStringList> newMembers)
+ConfigureModel::ConfigureModel(dots::Manifest manifest, dots::Config initial, QHash<QString, QStringList> newMembers,
+    QHash<QString, QStringList> currentApps)
     : m_manifest(std::move(manifest))
     , m_config(std::move(initial))
-    , m_newMembers(std::move(newMembers)) {}
+    , m_newMembers(std::move(newMembers))
+    , m_currentApps(std::move(currentApps)) {
+    for (const auto& group : std::as_const(m_manifest.groups))
+        refreshDefault(group);
+}
 
 const QList<dots::Group>& ConfigureModel::groups() const {
     return m_manifest.groups;
@@ -54,6 +59,7 @@ bool ConfigureModel::toggle(const QString& group, const QString& member) {
         if (single(*spec) && picks.size() <= spec->min)
             return false;
         picks.remove(member);
+        refreshDefault(*spec);
         return true;
     }
 
@@ -63,7 +69,38 @@ bool ConfigureModel::toggle(const QString& group, const QString& member) {
         return false;
 
     picks.insert(member);
+    refreshDefault(*spec);
     return true;
+}
+
+QString ConfigureModel::defaultMember(const QString& group) const {
+    const auto* spec = m_manifest.group(group);
+    return spec != nullptr && execMembers(*spec).size() > 1 ? m_defaults.value(group) : QString();
+}
+
+bool ConfigureModel::setDefault(const QString& group, const QString& member) {
+    const auto* spec = m_manifest.group(group);
+    if (spec == nullptr)
+        return false;
+    const auto members = execMembers(*spec);
+    const auto named = [&member](const dots::Component* candidate) {
+        return candidate->name == member;
+    };
+    if (members.size() < 2 || std::ranges::none_of(members, named))
+        return false;
+    m_defaults[group] = member;
+    m_chosen.insert(group);
+    return true;
+}
+
+QHash<QString, QStringList> ConfigureModel::chosenApps() const {
+    QHash<QString, QStringList> out;
+    for (const auto& group : std::as_const(m_manifest.groups)) {
+        if (const auto* member =
+                m_chosen.contains(group.name) ? m_manifest.component(m_defaults.value(group.name)) : nullptr)
+            out.insert(group.app, member->exec);
+    }
+    return out;
 }
 
 QStringList ConfigureModel::problems() const {
@@ -72,6 +109,45 @@ QStringList ConfigureModel::problems() const {
 
 const dots::Config& ConfigureModel::config() const {
     return m_config;
+}
+
+QList<const dots::Component*> ConfigureModel::execMembers(const dots::Group& group) const {
+    QList<const dots::Component*> out;
+    if (group.app.isEmpty())
+        return out;
+    const auto& picks = m_config.groups.value(group.name);
+    for (const auto& member : group.members) {
+        if (!member.exec.isEmpty() && picks.contains(member.name))
+            out << &member;
+    }
+    return out;
+}
+
+void ConfigureModel::refreshDefault(const dots::Group& group) {
+    const auto members = execMembers(group);
+    if (members.size() < 2)
+        m_chosen.remove(group.name);
+    if (members.isEmpty()) {
+        m_defaults.remove(group.name);
+        return;
+    }
+    const auto marked = m_defaults.value(group.name);
+    if (std::ranges::any_of(members, [&marked](const dots::Component* member) {
+            return member->name == marked;
+        }))
+        return;
+
+    const auto* fallback = members.first();
+    if (!m_defaults.contains(group.name)) {
+        const auto set = m_currentApps.value(group.app);
+        for (const auto* member : members) {
+            if (member->exec == set) {
+                fallback = member;
+                break;
+            }
+        }
+    }
+    m_defaults[group.name] = fallback->name;
 }
 
 } // namespace caelestia::cli::tui
