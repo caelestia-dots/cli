@@ -100,7 +100,7 @@ public:
         if (inIntro())
             m_introHost->Add(m_intro.front());
         if (m_options.start == FlowOptions::Start::Review)
-            enterReview();
+            startAtReview();
     }
 
     ftxui::Component root() {
@@ -226,6 +226,22 @@ private:
             };
         else
             finish();
+    }
+
+    void startAtReview() {
+        const auto problems = m_configure.problems();
+        if (problems.isEmpty()) {
+            enterReview();
+            return;
+        }
+        m_prompt = Prompt{
+            .title = "Your components need attention",
+            .lines = problems,
+            .keys = { { "Enter", "dismiss" } },
+            .accept =
+                [] {
+                },
+        };
     }
 
     void enterReview() {
