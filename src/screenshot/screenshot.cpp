@@ -1,7 +1,6 @@
 #include "screenshot.hpp"
 
 #include <qdir.h>
-#include <qfile.h>
 #include <qfileinfo.h>
 #include <qguiapplication.h>
 #include <qjsonarray.h>
@@ -140,8 +139,7 @@ int saveCopyNotify(const ipc::Result<ipc::SaveResult>& scResult, const Args& arg
 
     auto ok = true;
 
-    if (!args.savePath.isEmpty() &&
-        (!QFileInfo(args.savePath).dir().mkpath(u"."_s) || !QFile::copy(cachePath, args.savePath))) {
+    if (!args.savePath.isEmpty() && !saveCopy(cachePath, args.savePath)) {
         common::printError(u"Failed to save screenshot to %1"_s.arg(args.savePath), context.json);
         ok = false;
     }
