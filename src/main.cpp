@@ -67,7 +67,7 @@ QString version() {
 int main(int argc, char** argv) {
     const auto root = parser::group({
         .name = u"caelestia"_s,
-        .help = u"A convenience CLI for Caelestia"_s,
+        .help = u"The official CLI for Caelestia"_s,
         .children = {
             shell::parserNode(),
             toggle::parserNode(),
