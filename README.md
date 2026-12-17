@@ -1,6 +1,6 @@
 # caelestia-cli
 
-The main control script for the Caelestia dotfiles.
+The official CLI for Caelestia.
 
 <details><summary id="dependencies">External dependencies</summary>
 
