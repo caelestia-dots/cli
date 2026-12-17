@@ -1,0 +1,17 @@
+name: Check formatting
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  cpp:
+    uses: caelestia-dots/.github/.github/workflows/check-cpp-format.yml@main
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: read
+    with:
+      image: cli-arch-env
