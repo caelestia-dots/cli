@@ -1,4 +1,4 @@
-# Updates the emoji/glyph list in src/caelestia/data/emojis.txt
+# Updates the emoji/glyph list in src/emoji/data/emojis.txt
 
 name: Update emojis
 
@@ -10,6 +10,8 @@ on:
 jobs:
   update:
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/cli-arch-env:latest
 
     steps:
       - name: Checkout as app
@@ -17,18 +19,16 @@ jobs:
         with:
           client-id: ${{ secrets.CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          commit-add: src/caelestia/data/emojis.txt
+          commit-add: src/emoji/data/emojis.txt
           commit-message: "chore(emoji): update emoji data [CI]"
 
-      - name: Setup python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
+      - name: Trust workspace for the end-of-job commit
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Install dependencies
+      - name: Build CLI
         run: |
-          python -m pip install --upgrade pip
-          pip install .
+          cmake -B build -G Ninja -DVERSION=0.0.0 -DGIT_REVISION=$GITHUB_SHA -DCAELESTIA_DEV_COMMANDS=ON
+          cmake --build build --target caelestia
 
       - name: Fetch emojis
-        run: ./bin/caelestia emoji -f
+        run: build/src/caelestia emoji fetch
