@@ -62,6 +62,6 @@ struct Context {
 
 void requireValid(const caelestia::dots::Validation& validation);
 
-[[nodiscard]] Context getContext(const Traits& traits, const Args& args, packages::Mode mode);
+[[nodiscard]] Context getContext(const Traits& traits, const Args& args, packages::Mode mode, bool interactive);
 
 } // namespace caelestia::cli::dots

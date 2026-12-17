@@ -282,7 +282,7 @@ int doRun(Command command, const Args& args) {
     }
 
     const auto mode = args.noConfirm ? packages::Mode::TerminalNoConfirm : packages::Mode::Terminal;
-    const auto context = getContext(traits, args, mode);
+    const auto context = getContext(traits, args, mode, interactive);
 
     std::optional<Review> reviewed;
     if (!interactive || (traits.readExisting && traits.pullDots))
