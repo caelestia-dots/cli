@@ -4,6 +4,7 @@
 #include <qfuture.h>
 #include <qjsondocument.h>
 #include <qjsonobject.h>
+#include <qtimer.h>
 
 #include <caelestia/dots/generator.hpp>
 #include <caelestia/dots/legacy.hpp>
@@ -71,9 +72,22 @@ void loadSourceSpec(Context& context, const Args& args, const std::optional<Conf
         context.sourceSpec.branch = *args.branch;
 }
 
-void migrateLegacy(Context& context, const lib::legacy::Install& legacyInstall) {
+void awaitSourceEnsure(lib::Source& source, bool interactive, const QString& message) {
+    auto future = QtFuture::makeReadyVoidFuture().then(QtFuture::Launch::Async, [&source] {
+        try {
+            source.ensure();
+            return std::exception_ptr{};
+        } catch (...) {
+            return std::current_exception();
+        }
+    });
+    if (const auto err = common::awaitWithMessage(future, interactive, message))
+        std::rethrow_exception(err);
+}
+
+void migrateLegacy(Context& context, const lib::legacy::Install& legacyInstall, bool interactive) {
     lib::Source source(context.sourceSpec);
-    source.ensure();
+    awaitSourceEnsure(source, interactive, u"Migrating legacy state..."_s);
     const auto manifest = manifestAt(source, source.tip());
 
     context.existingConfig = lib::legacy::migrateConfig(legacyInstall, manifest);
@@ -81,12 +95,10 @@ void migrateLegacy(Context& context, const lib::legacy::Install& legacyInstall) 
     context.migrated = true;
 }
 
-void loadSource(Context& context, const Traits& traits) {
+void loadSource(Context& context, const Traits& traits, bool interactive) {
     context.source = std::make_shared<lib::Source>(context.sourceSpec);
-    if (traits.pullDots || !context.source->exists() || !context.source->hasRev(context.state.appliedRev)) {
-        output::log(u"Fetching dots repo..."_s);
-        context.source->ensure();
-    }
+    if (traits.pullDots || !context.source->exists() || !context.source->hasRev(context.state.appliedRev))
+        awaitSourceEnsure(*context.source, interactive, u"Fetching dots repo..."_s);
 
     context.revision = traits.pullDots ? context.source->tip() : context.state.appliedRev;
     if (!context.source->hasRev(context.revision))
@@ -147,7 +159,7 @@ bool Context::unchanged(const lib::Config& config) const {
     return revision == state.appliedRev && existingConfig == config;
 }
 
-Context getContext(const Traits& traits, const Args& args, packages::Mode mode) {
+Context getContext(const Traits& traits, const Args& args, packages::Mode mode, bool interactive) {
     Context context;
 
     // Load passed-in config first so we can throw on invalid
@@ -165,7 +177,7 @@ Context getContext(const Traits& traits, const Args& args, packages::Mode mode) 
     loadSourceSpec(context, args, config);
 
     if (legacyInstall)
-        migrateLegacy(context, *legacyInstall);
+        migrateLegacy(context, *legacyInstall, interactive);
 
     if (traits.readExisting && (!context.existingConfig || context.state.appliedRev.isEmpty()))
         throw std::runtime_error("dots not installed yet. Run `caelestia install` first.");
@@ -175,10 +187,11 @@ Context getContext(const Traits& traits, const Args& args, packages::Mode mode) 
         systemUpdates = context.backend->updates(true);
 
     // Network bound, so run both the system update check and this in parallel
-    loadSource(context, traits);
+    loadSource(context, traits, interactive);
 
     if (systemUpdates)
-        context.systemCheck = common::await(*systemUpdates);
+        context.systemCheck =
+            common::awaitWithMessage(*systemUpdates, interactive, u"Checking for system updates..."_s);
 
     loadInitialConfig(context, traits, config);
 
