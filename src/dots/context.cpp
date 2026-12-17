@@ -43,23 +43,18 @@ lib::Manifest manifestAt(const lib::Source& source, const QString& revision) {
     return lib::parseManifest(source.textAt(revision, lib::k_manifestFile.toString()));
 }
 
-void loadExisting(Context& context) {
+std::optional<lib::legacy::Install> loadExisting(Context& context) {
     context.existingConfig = lib::loadConfig();
     context.state = lib::loadState();
 
-    if (!context.existingConfig) {
-        if (const auto legacyInstall = lib::legacy::detectState()) {
-            lib::Source source(legacyInstall->source);
-            source.ensure();
-            const auto manifest = manifestAt(source, source.tip());
-            context.existingConfig = lib::legacy::migrateConfig(*legacyInstall, manifest);
-            context.state = lib::legacy::migrateState(*legacyInstall);
-            context.migrated = true;
-        }
+    if (context.existingConfig) {
+        context.sourceSpec = context.existingConfig->source;
+    } else if (const auto legacyInstall = lib::legacy::detectState()) {
+        context.sourceSpec = legacyInstall->source;
+        return legacyInstall;
     }
 
-    if (!context.existingConfig || context.state.appliedRev.isEmpty())
-        throw std::runtime_error("dots not installed yet. Run `caelestia install` first.");
+    return std::nullopt;
 }
 
 void loadSourceSpec(Context& context, const Args& args, const std::optional<ConfigOverride>& configOverride) {
@@ -74,6 +69,16 @@ void loadSourceSpec(Context& context, const Args& args, const std::optional<Conf
         context.sourceSpec.url = *args.source;
     if (args.branch)
         context.sourceSpec.branch = *args.branch;
+}
+
+void migrateLegacy(Context& context, const lib::legacy::Install& legacyInstall) {
+    lib::Source source(context.sourceSpec);
+    source.ensure();
+    const auto manifest = manifestAt(source, source.tip());
+
+    context.existingConfig = lib::legacy::migrateConfig(legacyInstall, manifest);
+    context.state = lib::legacy::migrateState(legacyInstall);
+    context.migrated = true;
 }
 
 void loadSource(Context& context, const Traits& traits) {
@@ -119,7 +124,8 @@ void loadInitialConfig(Context& context, const Traits& traits, const std::option
     const auto defaults = generator.defaults();
     context.initialConfig = context.existingConfig.value_or(defaults);
 
-    if (context.existingConfig && traits.pullDots && context.source->hasRev(context.state.appliedRev))
+    if (!context.migrated && context.existingConfig && traits.pullDots &&
+        context.source->hasRev(context.state.appliedRev))
         pullDots(context, generator);
 
     context.initialConfig.source = context.sourceSpec;
@@ -152,10 +158,17 @@ Context getContext(const Traits& traits, const Args& args, packages::Mode mode) 
     if (const auto backends = packages::backends(mode, QCoreApplication::instance()); !backends.isEmpty())
         context.backend = backends.first();
 
+    std::optional<lib::legacy::Install> legacyInstall;
     if (traits.readExisting)
-        loadExisting(context);
+        legacyInstall = loadExisting(context);
 
     loadSourceSpec(context, args, config);
+
+    if (legacyInstall)
+        migrateLegacy(context, *legacyInstall);
+
+    if (traits.readExisting && (!context.existingConfig || context.state.appliedRev.isEmpty()))
+        throw std::runtime_error("dots not installed yet. Run `caelestia install` first.");
 
     std::optional<QFuture<packages::UpdateCheck>> systemUpdates;
     if (traits.upgrade && !args.noUpgrade && context.backend)
