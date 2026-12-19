@@ -4,18 +4,17 @@ The official CLI for Caelestia.
 
 <details><summary id="dependencies">External dependencies</summary>
 
-- [`libnotify`](https://gitlab.gnome.org/GNOME/libnotify) - sending notifications
-- [`swappy`](https://github.com/jtheoof/swappy) - screenshot editor
-- [`grim`](https://gitlab.freedesktop.org/emersion/grim) - taking screenshots
-- [`dart-sass`](https://github.com/sass/dart-sass) - discord theming
+- [`caelestia-lib`](https://github.com/caelestia-dots/lib) - core functionality
+- [`qt6-base`](https://www.qt.io), `qt6-wayland`, `qt6-imageformats` - Qt runtime
+- [`dart-sass`](https://github.com/sass/dart-sass) - Discord theming
 - [`wl-clipboard`](https://github.com/bugaevc/wl-clipboard) - copying to clipboard
-- [`slurp`](https://github.com/emersion/slurp) - selecting an area
 - [`gpu-screen-recorder`](https://git.dec05eba.com/gpu-screen-recorder/about) - screen recording
-- `glib2` - closing notifications
+- [`xdg-utils`](https://www.freedesktop.org/wiki/Software/xdg-utils) - opening recordings
 - [`cliphist`](https://github.com/sentriz/cliphist) - clipboard history
 - [`fuzzel`](https://codeberg.org/dnkl/fuzzel) - clipboard history/emoji picker
 - [`ffmpeg`](https://ffmpeg.org) - video wallpaper detection and colour generation
 - [`ftxui`](https://github.com/ArthurSonzogni/FTXUI) - terminal UI for `install`/`update`/`edit`
+- [`git`](https://git-scm.com) - installing/updating the dotfiles
 
 </details>
 
@@ -70,67 +69,23 @@ installs and configures the shell and the CLI.
 ### Manual installation
 
 Install all [dependencies](#dependencies), then install
-[`python-build`](https://github.com/pypa/build),
-[`python-installer`](https://github.com/pypa/installer),
-[`python-hatch`](https://github.com/pypa/hatch) and
-[`python-hatch-vcs`](https://github.com/ofek/hatch-vcs).
+[`cmake`](https://cmake.org) and [`ninja`](https://ninja-build.org).
 
 e.g. via an AUR helper (yay)
 
 ```sh
-yay -S libnotify swappy grim dart-sass wl-clipboard slurp gpu-screen-recorder ffmpeg glib2 cliphist fuzzel python-build python-installer python-hatch python-hatch-vcs
+yay -S caelestia-lib qt6-base qt6-wayland qt6-imageformats dart-sass wl-clipboard gpu-screen-recorder xdg-utils cliphist fuzzel ffmpeg ftxui git cmake ninja
 ```
 
-Now, clone the repo, `cd` into it, build the wheel via `python -m build --wheel`
-and install it via `python -m installer dist/*.whl`. Then, to install the `fish`
-completions, copy the `completions/caelestia.fish` file to
-`/usr/share/fish/vendor_completions.d/caelestia.fish`.
+Now, clone the repo, `cd` into it, configure and build it with CMake, then
+install it. This also installs the `fish` completions.
 
 ```sh
 git clone https://github.com/caelestia-dots/cli.git
 cd cli
-python -m build --wheel
-sudo python -m installer dist/*.whl
-sudo cp completions/caelestia.fish /usr/share/fish/vendor_completions.d/caelestia.fish
-```
-
-### Additional steps
-
-#### Auto folder colour theming
-
-For automatic Papirus folder icon colour syncing, you must have [`papirus-folders`](https://github.com/PapirusDevelopmentTeam/papirus-folders)
-installed, and `papirus-folders` must to be able to run with `sudo` without a password prompt.
-
-You can allow this by creating a sudoers file:
-
-```sh
-echo "$USER ALL=(ALL) NOPASSWD: $(which papirus-folders)" | sudo tee /etc/sudoers.d/papirus-folders
-sudo chmod 440 /etc/sudoers.d/papirus-folders
-```
-
-#### Chromium-based browser theming
-
-For live Chromium-based browser theming, the CLI must be allowed to create certain directories in `/etc`
-and write to them via `sudo` without a password prompt.
-
-You can allow this by creating a sudoers file:
-
-```fish
-# Fish shell
-for dir in /etc/chromium/policies/managed /etc/brave/policies/managed /etc/opt/chrome/policies/managed
-    echo "$USER ALL=(ALL) NOPASSWD: $(which mkdir) -p $dir" | sudo tee -a /etc/sudoers.d/caelestia-chromium
-    echo "$USER ALL=(ALL) NOPASSWD: $(which tee) $dir/caelestia.json" | sudo tee -a /etc/sudoers.d/caelestia-chromium
-end
-sudo chmod 440 /etc/sudoers.d/caelestia-chromium
-```
-
-```sh
-# Bash/other shells
-for dir in /etc/chromium/policies/managed /etc/brave/policies/managed /etc/opt/chrome/policies/managed; do
-    echo "$USER ALL=(ALL) NOPASSWD: $(which mkdir) -p $dir" | sudo tee -a /etc/sudoers.d/caelestia-chromium
-    echo "$USER ALL=(ALL) NOPASSWD: $(which tee) $dir/caelestia.json" | sudo tee -a /etc/sudoers.d/caelestia-chromium
-done
-sudo chmod 440 /etc/sudoers.d/caelestia-chromium
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build
+sudo cmake --install build
 ```
 
 ## Usage
@@ -139,31 +94,29 @@ All subcommands/options can be explored via the help flag.
 
 ```
 $ caelestia -h
-usage: caelestia [-h] [-v] COMMAND ...
+usage: caelestia [-h] [-v] [-j] COMMAND ...
 
-Main control script for the Caelestia dotfiles
+The official CLI for Caelestia
+
+commands:
+  shell       manage the shell
+  toggle      toggle a special workspace
+  app         launch a default app
+  scheme      manage the colour scheme
+  screenshot  take a screenshot
+  record      manage screen recording
+  clipboard   clipboard history
+  emoji       emoji/glyph utilities
+  wallpaper   manage the wallpaper
+  install     install the Caelestia dotfiles
+  update      update the Caelestia dotfiles
+  edit        change the components of the Caelestia dotfiles
+  tui-demo    try the install/update terminal UI with fixed data
 
 options:
   -h, --help     show this help message and exit
   -v, --version  print the current version
-
-subcommands:
-  valid subcommands
-
-  COMMAND        the subcommand to run
-    shell        start or message the shell
-    toggle       toggle a special workspace
-    app          launch a default app
-    scheme       manage the colour scheme
-    screenshot   take a screenshot
-    record       start a screen recording
-    clipboard    open clipboard history
-    emoji        emoji/glyph utilities
-    wallpaper    manage the wallpaper
-    resizer      window resizer daemon
-    install      install the Caelestia dotfiles
-    update       update the Caelestia dotfiles
-    edit         change the components of the Caelestia dotfiles
+  -j, --json     print machine-readable output
 ```
 
 ### User templates
