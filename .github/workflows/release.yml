@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# All release tags update the same stable branch.
+concurrency:
+  group: release
+  queue: max
+
 jobs:
   build-and-release:
     uses: caelestia-dots/.github/.github/workflows/release.yml@main
