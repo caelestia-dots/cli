@@ -553,6 +553,21 @@ exec = ["nvim"]
         QVERIFY(!render(view).isEmpty());
     }
 
+    void reviewKeepsTextWholeWhenNoteDoesNotFit() {
+        ftxui::Terminal::SetFallbackSize({ .dimx = 50, .dimy = 24 });
+        const auto restore = qScopeGuard([] {
+            ftxui::Terminal::SetFallbackSize({ .dimx = 80, .dimy = 24 });
+        });
+        ReviewInput input;
+        input.plan.packagesToInstall = { u"firefox"_s };
+        input.installedPackages = { u"firefox"_s };
+        ReviewModel model(input);
+        const auto view = reviewView(model, m_theme, { .confirmLabel = u"Install"_s });
+
+        QVERIFY(shows(view, u"+ firefox"_s));
+        QVERIFY(shows(view, u"(installed)"_s));
+    }
+
     void reviewActionsAndAbort() {
         ReviewModel model(sample());
         QStringList calls;

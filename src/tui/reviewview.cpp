@@ -209,20 +209,31 @@ private:
     // width is the pane width, one column of which is the cursor
     static void addLine(QList<Row>& out, const Row& first, qsizetype width) {
         const auto available = width - 1 - first.gutter.size();
-        const auto note =
-            fitNote(first.note, available - first.text.size() - 1).left(std::max(qsizetype{ 0 }, available - 2));
-        const auto chunks = wrap(first.text, available - (note.isEmpty() ? 0 : note.size() + 1));
+        const auto room = available - first.text.size() - 1;
+        const auto note = fitNote(first.note, room);
+        const bool beside = note.size() <= room;
+        const auto chunks = wrap(first.text, available);
         for (const auto& chunk : chunks) {
             auto row = first;
             row.text = chunk;
-            row.note = note;
-            if (&chunk != &chunks.constFirst()) {
-                row.gutter.fill(u' ');
-                row.selectable = false;
-                row.note.clear();
-            }
+            row.note = beside ? note : QString();
+            if (&chunk != &chunks.constFirst())
+                continuation(row);
             out << row;
         }
+        if (!beside && !note.isEmpty()) {
+            auto row = first;
+            row.text.clear();
+            continuation(row);
+            row.note = note.left(available);
+            out << row;
+        }
+    }
+
+    static void continuation(Row& row) {
+        row.gutter.fill(u' ');
+        row.selectable = false;
+        row.note.clear();
     }
 
     static Row heading(const QString& title, const ftxui::Decorator& style) {
