@@ -29,7 +29,7 @@ jobs:
       - name: Build CLI
         shell: bash
         run: |
-          cmake -B build -G Ninja -DVERSION=0.0.0 -DGIT_REVISION=${GITHUB_SHA} -DCAELESTIA_DEV_COMMANDS=ON
+          cmake -B build -G Ninja -DCAELESTIA_DEV_COMMANDS=ON
           cmake --build build --target caelestia
 
       - name: Fetch emojis
