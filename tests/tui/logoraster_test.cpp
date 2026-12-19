@@ -121,11 +121,13 @@ private slots:
     void quarterTurn() {
         auto state = rest();
         state.rotation = 90;
-        const auto& turned = cellFor(rasterise(state, viewport()), 94.19, 56.19);
+        const auto turnedFrame = rasterise(state, viewport());
+        const auto& turned = cellFor(turnedFrame, 94.19, 56.19);
         QVERIFY(turned.glyph != ' ');
         QVERIFY(turned.accent);
         state.rotation = -90;
-        const auto& mirrored = cellFor(rasterise(state, viewport()), 94.19, 56.19);
+        const auto mirroredFrame = rasterise(state, viewport());
+        const auto& mirrored = cellFor(mirroredFrame, 94.19, 56.19);
         QVERIFY(mirrored.glyph == ' ' || !mirrored.accent);
     }
 

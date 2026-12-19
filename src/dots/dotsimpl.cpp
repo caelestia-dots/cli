@@ -265,6 +265,8 @@ void applyDecision(
 void saveMigration(const Context& context) {
     if (!context.migrated)
         return;
+    if (!context.existingConfig)
+        throw std::logic_error("migrated without a config");
 
     lib::saveState(context.state);
     lib::saveConfig(*context.existingConfig);
