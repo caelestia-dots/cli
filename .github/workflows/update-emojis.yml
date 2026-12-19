@@ -5,10 +5,14 @@ name: Update emojis
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 0 * * 0"
+    - cron: "0 1 * * 0"
 
 permissions: {}
 
+# Serialize pushes with update-flake-inputs.
+concurrency:
+  group: update-branch-${{ github.ref }}
+  queue: max
 jobs:
   update:
     runs-on: ubuntu-latest

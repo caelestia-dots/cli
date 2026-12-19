@@ -7,6 +7,11 @@ on:
 
 permissions: {}
 
+# Serialize pushes with update-emojis.
+concurrency:
+  group: update-branch-${{ github.ref }}
+  queue: max
+
 jobs:
   update-flake:
     runs-on: ubuntu-latest
