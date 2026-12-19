@@ -51,9 +51,7 @@ jobs:
           WAYLAND_DISPLAY: wayland-1
           GTK_USE_PORTAL: 0
         run: |
-          mkdir ${XDG_RUNTIME_DIR}
-          chown ${USER} ${XDG_RUNTIME_DIR}
-          chmod 0700 ${XDG_RUNTIME_DIR}
+          install -d -m 0700 "${XDG_RUNTIME_DIR}"
 
           nix profile install 'nixpkgs#sway'
           sway &
