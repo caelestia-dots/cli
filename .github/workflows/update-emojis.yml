@@ -1,15 +1,23 @@
-# Updates the emoji/glyph list in src/caelestia/data/emojis.txt
+# Updates the emoji/glyph list in src/emoji/data/emojis.txt
 
 name: Update emojis
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 0 * * 0"
+    - cron: "0 1 * * 0"
 
+permissions: {}
+
+# Serialize pushes with update-flake-inputs.
+concurrency:
+  group: update-branch-${{ github.ref }}
+  queue: max
 jobs:
   update:
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/cli-arch-env:latest
 
     steps:
       - name: Checkout as app
@@ -17,18 +25,19 @@ jobs:
         with:
           client-id: ${{ secrets.CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          commit-add: src/caelestia/data/emojis.txt
+          commit-add: src/emoji/data/emojis.txt
           commit-message: "chore(emoji): update emoji data [CI]"
 
-      - name: Setup python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
+      - name: Trust workspace for the end-of-job commit
+        shell: bash
+        run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install .
+      - name: Build CLI
+        uses: caelestia-dots/.github/actions/cmake-build@main
+        with:
+          cache-key: update-emojis
+          options: -DCAELESTIA_DEV_COMMANDS=ON
 
       - name: Fetch emojis
-        run: ./bin/caelestia emoji -f
+        shell: bash
+        run: build/src/caelestia emoji fetch
