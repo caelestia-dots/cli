@@ -33,9 +33,9 @@ private slots:
 
     void stopForceKillsStuckInstance() {
         QProcess spawn;
-        spawn.start(u"/bin/sh"_s, { u"-c"_s, u"/bin/sleep 60 > /dev/null 2>&1 & echo $!"_s });
-        QVERIFY(spawn.waitForFinished());
-        const auto pid = spawn.readAllStandardOutput().trimmed();
+        spawn.start(u"/bin/sh"_s, { u"-c"_s, u"/bin/sleep 60 > /dev/null 2>&1 & echo $!; wait"_s });
+        QVERIFY(spawn.waitForReadyRead());
+        const auto pid = spawn.readLine().trimmed();
         QVERIFY(pid.toInt() > 0);
 
         qputenv("QS_STUCK_PID", pid);
@@ -45,6 +45,7 @@ private slots:
         QCOMPARE(result.exit, 0);
         QCOMPARE(result.err, u"Shell did not exit gracefully, killing\n"_s);
         QVERIFY(!QFileInfo::exists(u"/proc/"_s + QString::fromUtf8(pid)));
+        QVERIFY(spawn.waitForFinished());
     }
 
     void stopFailsWhenListFails() {
