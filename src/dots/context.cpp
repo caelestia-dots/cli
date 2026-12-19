@@ -73,7 +73,7 @@ void loadSourceSpec(Context& context, const Args& args, const std::optional<Conf
 }
 
 void awaitSourceEnsure(lib::Source& source, bool interactive, const QString& message) {
-    auto future = QtFuture::makeReadyVoidFuture().then(QtFuture::Launch::Async, [&source] {
+    const auto future = QtFuture::makeReadyVoidFuture().then(QtFuture::Launch::Async, [&source] {
         try {
             source.ensure();
             return std::exception_ptr{};
@@ -108,13 +108,13 @@ void loadSource(Context& context, const Traits& traits, bool interactive) {
     context.manifest = manifestAt(*context.source, context.revision);
 }
 
-void pullDots(Context& context, const lib::Generator& generator) {
+void pullDots(Context& context, const lib::Generator& generator, const lib::Config& existing) {
     context.subjects = context.source->subjectsBetween(context.state.appliedRev, context.revision);
 
     try {
         const auto installed = manifestAt(*context.source, context.state.appliedRev);
-        const auto reconcile = generator.reconcile(installed, *context.existingConfig);
-        context.initialConfig = generator.resolve(reconcile, *context.existingConfig);
+        const auto reconcile = generator.reconcile(installed, existing);
+        context.initialConfig = generator.resolve(reconcile, existing);
 
         for (const auto& group : reconcile.newGroups) {
             auto defaults = group.defaults.values();
@@ -138,7 +138,7 @@ void loadInitialConfig(Context& context, const Traits& traits, const std::option
 
     if (!context.migrated && context.existingConfig && traits.pullDots &&
         context.source->hasRev(context.state.appliedRev))
-        pullDots(context, generator);
+        pullDots(context, generator, *context.existingConfig);
 
     context.initialConfig.source = context.sourceSpec;
 
