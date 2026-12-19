@@ -29,10 +29,10 @@ jobs:
         run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
 
       - name: Build CLI
-        shell: bash
-        run: |
-          cmake -B build -G Ninja -DCAELESTIA_DEV_COMMANDS=ON
-          cmake --build build --target caelestia
+        uses: caelestia-dots/.github/actions/cmake-build@main
+        with:
+          cache-key: update-emojis
+          options: -DCAELESTIA_DEV_COMMANDS=ON
 
       - name: Fetch emojis
         shell: bash
