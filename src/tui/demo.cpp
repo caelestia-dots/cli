@@ -55,6 +55,12 @@ ReviewInput demoReview(const QString& existingDir) {
     input.plan.aurHelpersToInstall = { u"paru"_s };
     input.plan.packagesToInstall = { u"paru"_s, u"firefox"_s };
     input.plan.packagesToRemove = { u"old-pkg"_s, u"older-pkg"_s };
+    input.plan.removedPackages[u"old-pkg"_s] = {
+        { .name = u"old-pkg"_s, .dependents = { .required = { u"some-app"_s, u"other-app"_s }, .optional = {} } },
+    };
+    input.plan.removedPackages[u"older-pkg"_s] = {
+        { .name = u"older-pkg"_s, .dependents = { .required = {}, .optional = { u"a"_s, u"b"_s } } },
+    };
     for (int i = 0; i < 30; i++)
         input.plan.place << dots::FileChange{ .repoPath = u"f"_s, .dest = u"/home/user/.config/file%1"_s.arg(i) };
     for (int i = 0; i < 5; i++) {
@@ -106,7 +112,7 @@ int demo(const parser::NoArgs& /*args*/, const parser::Context& /*context*/) {
         out << "aborted\n";
         return 0;
     }
-    out << "confirmed, remove: " << result->choices.packagesToRemove.join(u", "_s)
+    out << "confirmed, keep: " << result->choices.packagesToKeep.join(u", "_s)
         << ", overwrite: " << result->choices.conflictsToOverwrite.join(u", "_s)
         << ", backup: " << result->choices.backup << "\n";
     return 0;

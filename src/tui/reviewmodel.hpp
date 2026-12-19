@@ -23,7 +23,7 @@ struct ReviewInput {
 };
 
 struct ReviewChoices {
-    QStringList packagesToRemove;
+    QStringList packagesToKeep;       // Dropped from dots but left installed as explicit
     QStringList conflictsToOverwrite; // the rest are written as .new
     bool backup = false;
     bool upgrade = false;
@@ -50,6 +50,7 @@ struct ReviewSection {
     QStringList lines;
     Kind kind;
     QList<Kind> lineKinds = {}; // per line, overriding kind
+    QStringList notes = {};     // per line
     Toggle toggle = Toggle::None;
 };
 
@@ -79,6 +80,8 @@ public:
     [[nodiscard]] QStringList text() const;
 
 private:
+    [[nodiscard]] QStringList removalNotes() const;
+
     ReviewInput m_input;
     ReviewSection m_fileChanges;
     QStringList m_removals;

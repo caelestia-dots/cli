@@ -1,6 +1,8 @@
 #include <qtemporaryfile.h>
 #include <qtest.h>
 
+#include <algorithm>
+
 #include "tui/reviewmodel.hpp"
 
 namespace packages = caelestia::packages;
@@ -105,17 +107,48 @@ private slots:
         ReviewModel model(sample());
         QCOMPARE(model.removable(), (QStringList{ u"old"_s, u"older"_s }));
         QVERIFY(model.removing(u"old"_s));
-        QCOMPARE(model.choices().packagesToRemove, model.removable());
+        QVERIFY(model.choices().packagesToKeep.isEmpty());
 
         model.toggleRemoval(u"old"_s);
         QVERIFY(!model.removing(u"old"_s));
-        QCOMPARE(model.choices().packagesToRemove, (QStringList{ u"older"_s }));
+        QCOMPARE(model.choices().packagesToKeep, (QStringList{ u"old"_s }));
 
         model.toggleRemoval(u"old"_s);
         QVERIFY(model.removing(u"old"_s));
 
         model.toggleRemoval(u"unknown"_s);
         QVERIFY(!model.removing(u"unknown"_s));
+    }
+
+    void removalNotesFollowToggles() {
+        ReviewInput input;
+        input.plan.packagesToRemove = { u"lib"_s, u"app"_s, u"opt"_s };
+        input.plan.removedPackages[u"lib"_s] = {
+            { .name = u"lib"_s, .dependents = { .required = { u"app"_s }, .optional = {} } },
+        };
+        input.plan.removedPackages[u"app"_s] = { { .name = u"app"_s, .dependents = {} } };
+        input.plan.removedPackages[u"opt"_s] = {
+            { .name = u"opt"_s, .dependents = { .required = {}, .optional = { u"x"_s, u"y"_s } } },
+        };
+        ReviewModel model(input);
+        const auto notes = [&model] {
+            return model.sections().constFirst().notes;
+        };
+
+        QCOMPARE(notes(), (QStringList{ u"remove"_s, u"remove"_s, u"remove · 2 optional"_s }));
+
+        model.toggleRemoval(u"app"_s);
+        QCOMPARE(notes(), (QStringList{ u"mark as dep · needed by app"_s, u"keep"_s, u"remove · 2 optional"_s }));
+    }
+
+    void removalNotesCountExtraDependents() {
+        ReviewInput input;
+        input.plan.packagesToRemove = { u"lib"_s };
+        input.plan.removedPackages[u"lib"_s] = {
+            { .name = u"lib"_s, .dependents = { .required = { u"a"_s, u"b"_s, u"c"_s }, .optional = {} } },
+        };
+
+        QCOMPARE(ReviewModel(input).sections().constFirst().notes, QStringList{ u"mark as dep · needed by a +2"_s });
     }
 
     void upgradeOfferedOnlyWithSystemUpdates() {
@@ -137,7 +170,6 @@ private slots:
     void choicesCarryUpgrade() {
         ReviewModel model(sample());
         ReviewChoices expected;
-        expected.packagesToRemove = { u"old"_s, u"older"_s };
         expected.upgrade = true;
         QCOMPARE(model.choices(), expected);
         model.toggleUpgrade();
@@ -233,7 +265,9 @@ private slots:
         for (const auto& section : sections) {
             QVERIFY(text.contains(section.title));
             for (const auto& line : section.lines)
-                QVERIFY(text.contains(u"  "_s + line));
+                QVERIFY(std::ranges::any_of(text, [&line](const QString& printed) {
+                    return printed.startsWith(u"  "_s + line);
+                }));
         }
         QVERIFY(ReviewModel(ReviewInput{}).text().isEmpty());
     }

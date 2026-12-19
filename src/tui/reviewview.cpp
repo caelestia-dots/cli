@@ -29,6 +29,7 @@ struct Row {
     ftxui::Decorator style;
     std::function<void()> toggle;
     bool selectable = true;
+    QString note = {};
 };
 
 qsizetype nearestRow(const QList<Row>& rows, qsizetype from) {
@@ -54,7 +55,7 @@ void settle(const QList<Row>& rows, qsizetype& current) {
 }
 
 int decisionsWidth() {
-    return std::max(k_minDecisionsWidth, (ftxui::Terminal::Size().dimx - 4) * 2 / 5);
+    return std::max(k_minDecisionsWidth, (ftxui::Terminal::Size().dimx - 4) * 9 / 20);
 }
 
 QStringList wrap(const QString& text, qsizetype available) {
@@ -191,15 +192,31 @@ private:
             fn();
     }
 
+    // Drops trailing " · " details until the note fits
+    static QString fitNote(QString note, qsizetype room) {
+        while (note.size() > room) {
+            const auto cut = note.lastIndexOf(u" · "_s);
+            if (cut < 0)
+                break;
+            note.truncate(cut);
+        }
+        return note;
+    }
+
     // width is the pane width, one column of which is the cursor
     static void addLine(QList<Row>& out, const Row& first, qsizetype width) {
-        const auto chunks = wrap(first.text, width - 1 - first.gutter.size());
+        const auto available = width - 1 - first.gutter.size();
+        const auto note =
+            fitNote(first.note, available - first.text.size() - 1).left(std::max(qsizetype{ 0 }, available - 2));
+        const auto chunks = wrap(first.text, available - (note.isEmpty() ? 0 : note.size() + 1));
         for (const auto& chunk : chunks) {
             auto row = first;
             row.text = chunk;
+            row.note = note;
             if (&chunk != &chunks.constFirst()) {
                 row.gutter.fill(u' ');
                 row.selectable = false;
+                row.note.clear();
             }
             out << row;
         }
@@ -239,7 +256,7 @@ private:
     }
 
     void addCheck(QList<Row>& out, bool on, const ftxui::Decorator& onStyle, const QString& text,
-        std::function<void()> toggle) const {
+        std::function<void()> toggle, const QString& note = {}) const {
         addLine(out,
             {
                 .gutter = QString::fromStdString(on ? m_theme.checkOn : m_theme.checkOff),
@@ -247,6 +264,7 @@ private:
                 .gutterStyle = on ? onStyle : ftxui::Decorator(ftxui::dim),
                 .style = ftxui::nothing,
                 .toggle = std::move(toggle),
+                .note = note,
             },
             decisionsWidth());
     }
@@ -312,11 +330,15 @@ private:
                         .selectable = false,
                     },
                     decisionsWidth());
-            for (const auto& line : section.lines)
-                addCheck(out, checked(section.toggle, line), styleFor(section.kind), line,
+            for (qsizetype i = 0; i < section.lines.size(); i++) {
+                const auto& line = section.lines.at(i);
+                addCheck(
+                    out, checked(section.toggle, line), styleFor(section.kind), line,
                     [this, toggle = section.toggle, line] {
                         flip(toggle, line);
-                    });
+                    },
+                    section.notes.value(i));
+            }
         }
 
         const auto accent = ftxui::color(m_theme.accent);
@@ -351,6 +373,8 @@ private:
                 ftxui::hbox({
                     ftxui::text(row.gutter.toStdString()) | row.gutterStyle,
                     ftxui::text(row.text.toStdString()) | row.style,
+                    ftxui::filler(),
+                    ftxui::text(row.note.toStdString()) | ftxui::dim,
                 })));
         }
         return ftxui::vbox(std::move(body)) | scrollable(m_theme, scroll(pane));

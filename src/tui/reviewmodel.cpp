@@ -50,6 +50,19 @@ ReviewSection components(const dots::Plan& plan) {
     return out;
 }
 
+QString removalNote(const dots::KeyRemoval& removal) {
+    switch (removal.action) {
+    case dots::RemovalAction::Keep:
+        return u"keep"_s;
+    case dots::RemovalAction::Uninstall:
+        return removal.optionalFor.isEmpty() ? u"remove"_s : u"remove · %1 optional"_s.arg(removal.optionalFor.size());
+    case dots::RemovalAction::MarkAsDependency:
+        break;
+    }
+    const auto more = removal.requiredBy.size() - 1;
+    return u"mark as dep · needed by "_s % removal.requiredBy.value(0) % (more > 0 ? u" +%1"_s.arg(more) : QString());
+}
+
 QStringList appLines(const ReviewInput& input) {
     QStringList out;
     for (auto it = input.appChanges.cbegin(); it != input.appChanges.cend(); ++it) {
@@ -91,6 +104,7 @@ QList<ReviewSection> ReviewModel::sections() const {
             .lines = plan.packagesToRemove,
             .kind = Kind::Remove,
             .lineKinds = {},
+            .notes = removalNotes(),
             .toggle = ReviewSection::Toggle::Removal,
         },
         { .title = u"Default apps"_s, .lines = appLines(m_input), .kind = Kind::Plain },
@@ -118,6 +132,16 @@ QList<ReviewSection> ReviewModel::sections() const {
 
 QStringList ReviewModel::removable() const {
     return m_input.plan.packagesToRemove;
+}
+
+QStringList ReviewModel::removalNotes() const {
+    auto plan = m_input.plan;
+    plan.packagesToKeep = choices().packagesToKeep;
+    const auto removals = dots::removals(plan);
+    QStringList out;
+    for (const auto& key : std::as_const(plan.packagesToRemove))
+        out << removalNote(removals.keys.value(key));
+    return out;
 }
 
 bool ReviewModel::removing(const QString& package) const {
@@ -178,10 +202,10 @@ bool ReviewModel::nothingToDo() const {
 }
 
 ReviewChoices ReviewModel::choices() const {
-    QStringList removals;
+    QStringList kept;
     for (const auto& package : std::as_const(m_input.plan.packagesToRemove)) {
-        if (removing(package))
-            removals << package;
+        if (!removing(package))
+            kept << package;
     }
     QStringList overwrites;
     for (const auto& change : std::as_const(m_input.plan.conflicts)) {
@@ -189,7 +213,7 @@ ReviewChoices ReviewModel::choices() const {
             overwrites << change.dest;
     }
     return {
-        .packagesToRemove = removals,
+        .packagesToKeep = kept,
         .conflictsToOverwrite = overwrites,
         .backup = m_backup,
         .upgrade = m_upgrade,
@@ -203,8 +227,10 @@ QStringList ReviewModel::text() const {
         if (!out.isEmpty())
             out << QString();
         out << section.title;
-        for (const auto& line : section.lines)
-            out << u"  "_s + line;
+        for (qsizetype i = 0; i < section.lines.size(); i++) {
+            const auto note = section.notes.value(i);
+            out << u"  "_s + section.lines.at(i) + (note.isEmpty() ? QString() : u" ("_s + note + u")"_s);
+        }
     }
     return out;
 }

@@ -303,7 +303,7 @@ int doRun(Command command, const Args& args) {
         return 0;
     }
 
-    decision->plan.packagesToRemove = decision->choices.packagesToRemove;
+    decision->plan.packagesToKeep = decision->choices.packagesToKeep;
     if (traits.readExisting && decision->plan.isEmpty() && decision->apps.isEmpty() && !decision->choices.upgrade &&
         context.unchanged(decision->config)) {
         saveMigration(context);
