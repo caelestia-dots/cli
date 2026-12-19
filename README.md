@@ -23,7 +23,7 @@ The official CLI for Caelestia.
 ### Arch linux
 
 The CLI is available from the AUR as `caelestia-cli`. You can install it with an AUR helper
-like [`yay`](https://github.com/Jguer/yay) or manually downloading the PKGBUILD and running `makepkg -si`.
+like [`paru`](https://github.com/Morganamilo/paru) or manually downloading the PKGBUILD and running `makepkg -si`.
 
 A package following the latest commit also exists as `caelestia-cli-git`. This is bleeding edge
 and likely to be unstable/have bugs. Regular users are recommended to use the stable package
@@ -71,10 +71,10 @@ installs and configures the shell and the CLI.
 Install all [dependencies](#dependencies), then install
 [`cmake`](https://cmake.org) and [`ninja`](https://ninja-build.org).
 
-e.g. via an AUR helper (yay)
+e.g. via an AUR helper (paru)
 
 ```sh
-yay -S caelestia-lib qt6-base qt6-wayland qt6-imageformats dart-sass wl-clipboard gpu-screen-recorder xdg-utils cliphist fuzzel ffmpeg ftxui git cmake ninja
+paru -S caelestia-lib qt6-base qt6-wayland qt6-imageformats dart-sass wl-clipboard gpu-screen-recorder xdg-utils cliphist fuzzel ffmpeg ftxui git cmake ninja
 ```
 
 Now, clone the repo, `cd` into it, configure and build it with CMake, then
