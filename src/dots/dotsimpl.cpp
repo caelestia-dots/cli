@@ -15,6 +15,7 @@
 #include <caelestia/dots/state.hpp>
 #include <caelestia/packages/packages.hpp>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
@@ -128,7 +129,12 @@ QStringList installedPackages(const packages::Backend* backend, const QStringLis
     if (!backend)
         return out;
     for (const auto& key : keys) {
-        if (!key.startsWith(packages::k_localPrefix) && !backend->lookup(key).result().isEmpty())
+        if (key.startsWith(packages::k_localPrefix))
+            continue;
+        const auto found = backend->lookup(key).result();
+        if (std::ranges::any_of(found, [&key](const packages::Package& package) {
+                return package.name == key;
+            }))
             out << key;
     }
     return out;
