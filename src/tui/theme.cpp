@@ -195,16 +195,25 @@ ftxui::Element hints(const Hints& entries) {
     return ftxui::hbox(std::move(out));
 }
 
-ftxui::Element popup(const Theme& theme, const std::string& title, const QStringList& lines, const Hints& keys) {
-    const auto warning = ftxui::Color(ftxui::Color::Yellow);
-    ftxui::Elements rows{ ftxui::text(" " + title + " ") | ftxui::bold | ftxui::color(warning) };
+ftxui::Element popup(
+    const Theme& theme, const std::string& title, const QStringList& lines, const Hints& keys, PopupStyle style) {
+    const bool warning = style == PopupStyle::Warning;
+    const auto edge = ftxui::Color(warning ? ftxui::Color::Yellow : ftxui::Color::White);
+    auto heading = ftxui::text(" " + title + " ") | ftxui::bold;
+    ftxui::Elements rows{ warning ? std::move(heading) | ftxui::color(edge) : std::move(heading) };
     for (const auto& line : lines)
         rows.push_back(ftxui::text(" " + line.toStdString() + " "));
-    rows.push_back(ftxui::text(""));
-    rows.push_back(hints(keys));
+    if (!keys.empty()) {
+        rows.push_back(ftxui::text(""));
+        rows.push_back(hints(keys));
+    }
+    const auto padded = ftxui::vbox({
+        ftxui::text(""),
+        ftxui::hbox({ ftxui::text(" "), ftxui::vbox(std::move(rows)), ftxui::text(" ") }),
+        ftxui::text(""),
+    });
     // the blank margin keeps the box from merging with lines underneath
-    return ftxui::vbox(std::move(rows)) | ftxui::borderStyled(theme.border, warning) | ftxui::borderEmpty |
-           ftxui::clear_under | ftxui::center;
+    return padded | ftxui::borderStyled(theme.border, edge) | ftxui::borderEmpty | ftxui::clear_under | ftxui::center;
 }
 
 ftxui::Element page(const Theme& theme, const QString& title, Step step, ftxui::Element body, ftxui::Element footer) {

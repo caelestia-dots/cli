@@ -39,6 +39,11 @@ enum class Step : quint8 {
 
 using Hints = std::vector<std::pair<std::string, std::string>>;
 
+enum class PopupStyle : quint8 {
+    Warning,
+    Neutral,
+};
+
 // scroll position of a list, laid out by scrollable()
 class ScrollState {
 public:
@@ -92,8 +97,8 @@ void applyTheme(const Theme& theme);
 [[nodiscard]] ftxui::Element cursorRow(const Theme& theme, bool active, ftxui::Element content, ftxui::Color cursor);
 [[nodiscard]] ftxui::Element hints(const Hints& entries);
 // centred box to stack over a view with dbox
-[[nodiscard]] ftxui::Element popup(
-    const Theme& theme, const std::string& title, const QStringList& lines, const Hints& keys);
+[[nodiscard]] ftxui::Element popup(const Theme& theme, const std::string& title, const QStringList& lines,
+    const Hints& keys, PopupStyle style = PopupStyle::Warning);
 [[nodiscard]] ftxui::Element page(
     const Theme& theme, const QString& title, Step step, ftxui::Element body, ftxui::Element footer);
 

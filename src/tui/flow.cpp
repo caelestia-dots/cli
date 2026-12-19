@@ -60,7 +60,7 @@ public:
                 .title = m_options.title,
                 .review =
                     [this] {
-                        enterReview();
+                        m_loadingReview = true;
                     },
                 .abort =
                     [this] {
@@ -110,6 +110,9 @@ public:
             if (inIntro())
                 return m_intro.at(m_introIndex)->Render();
             auto view = current()->Render();
+            if (m_loadingReview)
+                return ftxui::dbox(
+                    { std::move(view), popup(m_theme, "Preparing review...", {}, {}, PopupStyle::Neutral) });
             if (!m_prompt)
                 return view;
             return ftxui::dbox({ std::move(view), popup(m_theme, m_prompt->title, m_prompt->lines, m_prompt->keys) });
@@ -119,6 +122,8 @@ public:
                 return true;
             if (inIntro())
                 return m_intro.at(m_introIndex)->OnEvent(event);
+            if (m_loadingReview)
+                return true;
             if (!m_prompt)
                 return current()->OnEvent(event);
             if (event == ftxui::Event::Return)
@@ -130,6 +135,34 @@ public:
     }
 
     [[nodiscard]] bool idlingOnSplash() const { return inIntro() && m_splashSettled; }
+
+    [[nodiscard]] bool loadingReview() const { return !inIntro() && m_loadingReview; }
+
+    void enterReview() {
+        m_loadingReview = false;
+        m_reviewView = nullptr;
+        m_input = m_options.review(m_configure.config(), m_configure.chosenApps());
+        m_review.emplace(m_input);
+        m_initialChoices = m_review->choices();
+        m_reviewView = reviewView(*m_review, m_theme,
+            {
+                .title = m_options.title,
+                .confirmLabel = m_options.confirmLabel,
+                .confirm =
+                    [this] {
+                        confirm();
+                    },
+                .changeComponents =
+                    [this] {
+                        m_inReview = false;
+                    },
+                .abort =
+                    [this] {
+                        abort();
+                    },
+            });
+        m_inReview = true;
+    }
 
     [[nodiscard]] std::optional<FlowResult> result() const {
         if (!m_confirmed || !m_review)
@@ -157,6 +190,7 @@ private:
     size_t m_introIndex = 0;
     bool m_splashSettled = false;
     bool m_inReview = false;
+    bool m_loadingReview = false;
     bool m_confirmed = false;
     std::optional<Prompt> m_prompt;
     ReviewChoices m_initialChoices;
@@ -231,7 +265,7 @@ private:
     void startAtReview() {
         const auto problems = m_configure.problems();
         if (problems.isEmpty()) {
-            enterReview();
+            m_loadingReview = true;
             return;
         }
         m_prompt = Prompt{
@@ -242,31 +276,6 @@ private:
                 [] {
                 },
         };
-    }
-
-    void enterReview() {
-        m_reviewView = nullptr;
-        m_input = m_options.review(m_configure.config(), m_configure.chosenApps());
-        m_review.emplace(m_input);
-        m_initialChoices = m_review->choices();
-        m_reviewView = reviewView(*m_review, m_theme,
-            {
-                .title = m_options.title,
-                .confirmLabel = m_options.confirmLabel,
-                .confirm =
-                    [this] {
-                        confirm();
-                    },
-                .changeComponents =
-                    [this] {
-                        m_inReview = false;
-                    },
-                .abort =
-                    [this] {
-                        abort();
-                    },
-            });
-        m_inReview = true;
     }
 };
 
@@ -303,6 +312,12 @@ std::optional<FlowResult> runFlow(const FlowOptions& options) {
     pointer("\033]22;default\033\\");
     ftxui::Loop loop(&app, flow.root());
     while (!loop.HasQuitted()) {
+        if (flow.loadingReview()) {
+            loop.RunOnce(); // draws the loading popup before the review blocks
+            flow.enterReview();
+            app.PostEvent(ftxui::Event::Custom);
+            continue;
+        }
         if (!flow.idlingOnSplash()) {
             loop.RunOnceBlocking();
             continue;
