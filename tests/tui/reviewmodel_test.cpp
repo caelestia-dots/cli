@@ -120,6 +120,15 @@ private slots:
         QVERIFY(!model.removing(u"unknown"_s));
     }
 
+    void installNotesMarkInstalled() {
+        ReviewInput input;
+        input.plan.packagesToInstall = { u"foot"_s, u"fish"_s };
+        input.installedPackages = { u"fish"_s };
+
+        QCOMPARE(ReviewModel(input).sections().constFirst().notes, (QStringList{ QString(), u"installed"_s }));
+        QVERIFY(ReviewModel(input).text().contains(u"  fish (installed)"_s));
+    }
+
     void removalNotesFollowToggles() {
         ReviewInput input;
         input.plan.packagesToRemove = { u"lib"_s, u"app"_s, u"opt"_s };

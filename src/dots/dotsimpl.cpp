@@ -123,6 +123,17 @@ QStringList filesToBackup(const lib::Plan& plan, const QHash<QString, QStringLis
     return files;
 }
 
+QStringList installedPackages(const packages::Backend* backend, const QStringList& keys) {
+    QStringList out;
+    if (!backend)
+        return out;
+    for (const auto& key : keys) {
+        if (!key.startsWith(packages::k_localPrefix) && !backend->lookup(key).result().isEmpty())
+            out << key;
+    }
+    return out;
+}
+
 Review review(const Traits& traits, const Args& args, const Context& context, const lib::Config& config,
     const QHash<QString, QStringList>& chosenApps = {}) {
     auto validation = lib::validate(context.manifest, config);
@@ -145,9 +156,12 @@ Review review(const Traits& traits, const Args& args, const Context& context, co
 
     auto backupFiles = traits.backup && !args.noBackup ? filesToBackup(plan, appChanges) : QStringList{};
 
+    auto installed = installedPackages(context.backend, plan.packagesToInstall);
+
     return {
         .input = {
             .plan = std::move(plan),
+            .installedPackages = std::move(installed),
             .systemUpdates = context.systemCheck.updates,
             .subjects = context.subjects,
             .warnings = std::move(warnings),

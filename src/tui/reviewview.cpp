@@ -30,7 +30,10 @@ struct Row {
     std::function<void()> toggle;
     bool selectable = true;
     QString note = {};
+    bool noteAtEnd = true; // Otherwise right after the text
 };
+
+constexpr qsizetype k_noteGap = 4;
 
 qsizetype nearestRow(const QList<Row>& rows, qsizetype from) {
     return nearestSelectable(from, rows.size(), [&rows](qsizetype i) {
@@ -241,15 +244,25 @@ private:
 
     static void addSection(QList<Row>& out, const ReviewSection& section, qsizetype width) {
         addHeading(out, section.title, styleFor(section.kind));
+        qsizetype longest = 0;
+        for (const auto& line : section.lines)
+            longest = std::max(longest, line.size());
+
         for (qsizetype i = 0; i < section.lines.size(); i++) {
             const auto kind = section.lineKinds.value(i, section.kind);
+            const auto note = section.notes.value(i);
+            const auto marker = note.isEmpty() ? QString() : u"("_s + note + u")"_s;
+            const auto aligned = longest + k_noteGap + marker.size() < width - 1 - sign(kind).size();
             addLine(out,
                 {
                     .gutter = sign(kind),
-                    .text = section.lines.at(i),
+                    .text = aligned && !marker.isEmpty() ? section.lines.at(i).leftJustified(longest + k_noteGap - 1)
+                                                         : section.lines.at(i),
                     .gutterStyle = styleFor(kind),
                     .style = ftxui::nothing,
                     .toggle = {},
+                    .note = marker,
+                    .noteAtEnd = false,
                 },
                 width);
         }
@@ -373,7 +386,7 @@ private:
                 ftxui::hbox({
                     ftxui::text(row.gutter.toStdString()) | row.gutterStyle,
                     ftxui::text(row.text.toStdString()) | row.style,
-                    ftxui::filler(),
+                    row.noteAtEnd ? ftxui::filler() : ftxui::text(row.note.isEmpty() ? "" : " "),
                     ftxui::text(row.note.toStdString()) | ftxui::dim,
                 })));
         }

@@ -13,6 +13,7 @@ namespace caelestia::cli::tui {
 
 struct ReviewInput {
     dots::Plan plan;
+    QStringList installedPackages; // Of plan.packagesToInstall, already installed
     QList<packages::Update> systemUpdates;
     QStringList subjects;
     QStringList warnings;                    // validation + plan

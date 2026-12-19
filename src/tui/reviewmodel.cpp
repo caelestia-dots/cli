@@ -28,6 +28,13 @@ QStringList installs(const dots::Plan& plan) {
     return out;
 }
 
+QStringList installNotes(const QStringList& packages, const QStringList& installed) {
+    QStringList out;
+    for (const auto& package : packages)
+        out << (installed.contains(package) ? u"installed"_s : QString());
+    return out;
+}
+
 ReviewSection fileChanges(const dots::Plan& plan) {
     using Kind = ReviewSection::Kind;
     ReviewSection out{ .title = u"File changes"_s, .lines = {}, .kind = Kind::Plain };
@@ -98,7 +105,13 @@ QList<ReviewSection> ReviewModel::sections() const {
     const QList<ReviewSection> all{
         components(plan),
         { .title = u"Dots changes"_s, .lines = m_input.subjects, .kind = Kind::Plain },
-        { .title = u"Packages to install"_s, .lines = installs(plan), .kind = Kind::Add },
+        {
+            .title = u"Packages to install"_s,
+            .lines = installs(plan),
+            .kind = Kind::Add,
+            .lineKinds = {},
+            .notes = installNotes(installs(plan), m_input.installedPackages),
+        },
         {
             .title = u"Packages to remove"_s,
             .lines = plan.packagesToRemove,
