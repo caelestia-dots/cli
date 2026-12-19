@@ -23,12 +23,15 @@ jobs:
           commit-message: "chore(emoji): update emoji data [CI]"
 
       - name: Trust workspace for the end-of-job commit
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        shell: bash
+        run: git config --global --add safe.directory "${GITHUB_WORKSPACE}"
 
       - name: Build CLI
+        shell: bash
         run: |
-          cmake -B build -G Ninja -DVERSION=0.0.0 -DGIT_REVISION=$GITHUB_SHA -DCAELESTIA_DEV_COMMANDS=ON
+          cmake -B build -G Ninja -DVERSION=0.0.0 -DGIT_REVISION=${GITHUB_SHA} -DCAELESTIA_DEV_COMMANDS=ON
           cmake --build build --target caelestia
 
       - name: Fetch emojis
+        shell: bash
         run: build/src/caelestia emoji fetch

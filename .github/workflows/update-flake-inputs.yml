@@ -18,6 +18,7 @@ jobs:
           package: with-shell
 
       - name: Test modules
+        shell: bash
         run: |
           result/bin/caelestia -v
           result/bin/caelestia -h
@@ -35,6 +36,7 @@ jobs:
           result/bin/caelestia wallpaper -h
 
       - name: Test graphical stuff
+        shell: bash
         env:
           XDG_RUNTIME_DIR: /home/runner/runtime
           WLR_BACKENDS: headless
@@ -42,9 +44,9 @@ jobs:
           WAYLAND_DISPLAY: wayland-1
           GTK_USE_PORTAL: 0
         run: |
-          mkdir $XDG_RUNTIME_DIR
-          chown $USER $XDG_RUNTIME_DIR
-          chmod 0700 $XDG_RUNTIME_DIR
+          mkdir ${XDG_RUNTIME_DIR}
+          chown ${USER} ${XDG_RUNTIME_DIR}
+          chmod 0700 ${XDG_RUNTIME_DIR}
 
           nix profile install 'nixpkgs#sway'
           sway &
