@@ -1,7 +1,9 @@
 #include <qdir.h>
 #include <qfile.h>
 #include <qfileinfo.h>
+#include <qfuture.h>
 #include <qjsonarray.h>
+#include <qlist.h>
 #include <qtextstream.h>
 
 #include <caelestia/config/config.hpp>
@@ -128,11 +130,13 @@ QStringList installedPackages(const packages::Backend* backend, const QStringLis
     QStringList out;
     if (!backend)
         return out;
+    QList<std::pair<QString, QFuture<QList<packages::Package>>>> pending;
     for (const auto& key : keys) {
-        if (key.startsWith(packages::k_localPrefix))
-            continue;
-        const auto found = backend->lookup(key).result();
-        if (std::ranges::any_of(found, [&key](const packages::Package& package) {
+        if (!key.startsWith(packages::k_localPrefix))
+            pending.append({ key, backend->lookup(key) });
+    }
+    for (auto& [key, lookup] : pending) {
+        if (std::ranges::any_of(lookup.result(), [&key](const packages::Package& package) {
                 return package.name == key;
             }))
             out << key;
