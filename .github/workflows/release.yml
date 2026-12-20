@@ -5,8 +5,7 @@ on:
     tags:
       - "v*"
 
-permissions:
-  contents: write
+permissions: {}
 
 # All release tags update the same stable branch.
 concurrency:
@@ -16,5 +15,7 @@ concurrency:
 jobs:
   build-and-release:
     uses: caelestia-dots/.github/.github/workflows/release.yml@main
+    permissions:
+      contents: write # Needed to create releases and update stable
     with:
       package: cli
