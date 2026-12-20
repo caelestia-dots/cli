@@ -24,6 +24,9 @@
     "caelestia-shell": {
       "inputs": {
         "caelestia-cli": [],
+        "caelestia-lib": [
+          "caelestia-lib"
+        ],
         "m3shapes": "m3shapes",
         "nixpkgs": [
           "nixpkgs"
@@ -31,11 +34,11 @@
         "quickshell": "quickshell"
       },
       "locked": {
-        "lastModified": 1797737658,
-        "narHash": "sha256-2apK16e7E3NrfBGf9J7/NhL0R/hnV7znDStXzjcrK3I=",
+        "lastModified": 1797795699,
+        "narHash": "sha256-OJRURmXbum1oGCTtSeZ/OqyQQDcilNJZ8Ke6sbQxZDQ=",
         "owner": "caelestia-dots",
         "repo": "shell",
-        "rev": "886941fe29f8bcefe0a0d2cddeb6bd3ed0eee20e",
+        "rev": "dd7414e21f7185ac0c4b1bea15b7beb9cff9ff91",
         "type": "github"
       },
       "original": {
