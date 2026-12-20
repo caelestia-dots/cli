@@ -227,6 +227,45 @@ std::optional<tui::FlowResult> decideInteractive(const Traits& traits, const Arg
     });
 }
 
+QString stageTitle(lib::Applier::Stage stage) {
+    using Stage = lib::Applier::Stage;
+    switch (stage) {
+    case Stage::PreInstallHooks:
+        return u"Running pre-install hooks..."_s;
+    case Stage::PreUpdateHooks:
+        return u"Running pre-update hooks..."_s;
+    case Stage::PreDisableHooks:
+        return u"Running pre-disable hooks..."_s;
+    case Stage::PreEnableHooks:
+        return u"Running pre-enable hooks..."_s;
+    case Stage::PrePackagesHooks:
+        return u"Running pre-packages hooks..."_s;
+    case Stage::InstallHelpers:
+        return u"Installing AUR helper..."_s;
+    case Stage::InstallPackages:
+        return u"Installing packages..."_s;
+    case Stage::RemovePackages:
+        return u"Removing packages..."_s;
+    case Stage::PostPackagesHooks:
+        return u"Running post-packages hooks..."_s;
+    case Stage::PreFilesHooks:
+        return u"Running pre-files hooks..."_s;
+    case Stage::InstallFiles:
+        return u"Installing configs..."_s;
+    case Stage::PostFilesHooks:
+        return u"Running post-files hooks..."_s;
+    case Stage::PostDisableHooks:
+        return u"Running post-disable hooks..."_s;
+    case Stage::PostEnableHooks:
+        return u"Running post-enable hooks..."_s;
+    case Stage::PostInstallHooks:
+        return u"Running post-install hooks..."_s;
+    case Stage::PostUpdateHooks:
+        return u"Running post-update hooks..."_s;
+    }
+    Q_UNREACHABLE_RETURN({});
+}
+
 void runApplier(lib::Plan plan, const Context& context, packages::Mode mode, lib::Applier::Phase phase) {
     auto* applier = new lib::Applier(std::move(plan), context.source, context.state, context.backend, mode, phase);
 
@@ -234,7 +273,9 @@ void runApplier(lib::Plan plan, const Context& context, packages::Mode mode, lib
     bool done = false;
     bool ok = false;
     QString error;
-    QObject::connect(applier, &lib::Applier::stepStarted, &loop, &output::log);
+    QObject::connect(applier, &lib::Applier::stepStarted, &loop, [](lib::Applier::Stage stage) {
+        output::log(stageTitle(stage));
+    });
     QObject::connect(applier, &lib::Applier::message, &loop, &output::info);
     QObject::connect(applier, &lib::Applier::finished, &loop, [&](bool finishedOk, const QString& finishedError) {
         done = true;
