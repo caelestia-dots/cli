@@ -176,6 +176,22 @@ private slots:
         QVERIFY(!model.choices().upgrade);
     }
 
+    void upgradeSectionFollowsChoice() {
+        const auto hasUpgrades = [](const ReviewModel& model) {
+            const auto sections = model.sections();
+            return std::ranges::any_of(sections, [](const ReviewSection& section) {
+                return section.title.startsWith(u"System upgrades"_s);
+            });
+        };
+
+        ReviewModel model(sample());
+        QVERIFY(hasUpgrades(model));
+        model.toggleUpgrade();
+        QVERIFY(!hasUpgrades(model));
+        model.toggleUpgrade();
+        QVERIFY(hasUpgrades(model));
+    }
+
     void choicesCarryUpgrade() {
         ReviewModel model(sample());
         ReviewChoices expected;

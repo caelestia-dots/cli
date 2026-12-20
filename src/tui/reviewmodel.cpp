@@ -99,8 +99,10 @@ QList<ReviewSection> ReviewModel::sections() const {
     const auto& plan = m_input.plan;
 
     QStringList upgrades;
-    for (const auto& update : m_input.systemUpdates)
-        upgrades << u"%1 %2 -> %3"_s.arg(update.package.name, update.package.version, update.newVersion);
+    if (m_upgrade) {
+        for (const auto& update : m_input.systemUpdates)
+            upgrades << u"%1 %2 -> %3"_s.arg(update.package.name, update.package.version, update.newVersion);
+    }
 
     const QList<ReviewSection> all{
         components(plan),
