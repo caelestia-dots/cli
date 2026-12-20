@@ -76,7 +76,7 @@ ReviewInput demoReview(const QString& existingDir) {
     };
     const packages::Package bash{ .name = u"bash"_s, .version = u"5.2"_s, .source = u"core"_s };
     input.systemUpdates = { { .package = bash, .newVersion = u"5.3"_s } };
-    input.warnings = { u"package steps skipped: no package backend"_s };
+    input.warnings = { u"Package steps skipped: no package backend"_s };
     input.backupFiles = { QDir::tempPath() };
     return input;
 }

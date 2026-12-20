@@ -293,7 +293,7 @@ private slots:
 
         const auto result = run(dots::Command::Edit, { .config = configFile(picks(u"a"_s, { u"nope"_s }), false) });
         QVERIFY2(result.exit == 0, qPrintable(result.err + result.out));
-        QVERIFY2(result.out.contains(u"group a: unknown member nope"_s), qPrintable(result.out));
+        QVERIFY2(result.out.contains(u"Group a: unknown member nope"_s), qPrintable(result.out));
         QVERIFY(!QFile::exists(deployed(u"one"_s)));
     }
 
@@ -302,7 +302,7 @@ private slots:
         const auto before = bytes(lib::configPath());
 
         const auto result = run(dots::Command::Edit, { .config = configFile(picks(u"b"_s, {}), false) });
-        verifyFailedWith(result, u"group b: needs at least 1 pick(s), got 0"_s);
+        verifyFailedWith(result, u"Group b: needs at least 1 pick(s), got 0"_s);
         QCOMPARE(bytes(lib::configPath()), before);
     }
 
