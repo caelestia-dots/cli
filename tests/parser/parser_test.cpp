@@ -25,6 +25,7 @@ struct CaptureArgs {
     QString geometry;
     bool freeze = false;
     bool sound = false;
+    std::optional<bool> overlay;
 };
 
 struct SetArgs {
@@ -75,6 +76,7 @@ parser::NodePtr tree(Captured& out) {
                     parser::value(&CaptureArgs::geometry, u'g', u"geometry"_s, u"GEOM"_s, u"region"_s),
                     parser::flag(&CaptureArgs::freeze, {}, u"freeze"_s, u"freeze"_s),
                     parser::flag(&CaptureArgs::sound, u's', u"sound"_s, u"sound"_s),
+                    parser::toggle(&CaptureArgs::overlay, u"overlay"_s, u"overlay"_s),
                 },
                 .positionals = {
                     parser::positional(&CaptureArgs::target, u"TARGET"_s, u"target"_s,
@@ -153,6 +155,7 @@ private slots:
         QCOMPARE(m_out.capture.target, Target::Screen);
         QVERIFY(m_out.capture.geometry.isEmpty());
         QVERIFY(!m_out.capture.freeze);
+        QVERIFY(!m_out.capture.overlay);
         QCOMPARE(m_out.context.command, u"caelestia screenshot"_s);
         QVERIFY(!m_out.context.json);
     }
@@ -186,6 +189,27 @@ private slots:
     }
 
     void flagWithExplicitValue() { QCOMPARE(run({ u"screenshot"_s, u"--freeze=yes"_s }), 2); }
+
+    void toggleBothForms() {
+        QCOMPARE(run({ u"screenshot"_s, u"--overlay"_s }), 0);
+        QCOMPARE(m_out.capture.overlay, true);
+        QCOMPARE(run({ u"screenshot"_s, u"--no-overlay"_s }), 0);
+        QCOMPARE(m_out.capture.overlay, false);
+    }
+
+    void toggleLastWins() {
+        QCOMPARE(run({ u"screenshot"_s, u"--overlay"_s, u"--no-overlay"_s }), 0);
+        QCOMPARE(m_out.capture.overlay, false);
+        QCOMPARE(run({ u"screenshot"_s, u"--no-overlay"_s, u"--overlay"_s }), 0);
+        QCOMPARE(m_out.capture.overlay, true);
+    }
+
+    void toggleRejectsExplicitValue() {
+        QCOMPARE(run({ u"screenshot"_s, u"--overlay=yes"_s }), 2);
+        QCOMPARE(run({ u"screenshot"_s, u"--no-overlay=yes"_s }), 2);
+    }
+
+    void plainFlagHasNoNegation() { QCOMPARE(run({ u"screenshot"_s, u"--no-freeze"_s }), 2); }
 
     void unknownOption() {
         QCOMPARE(run({ u"screenshot"_s, u"--bogus"_s }), 2);

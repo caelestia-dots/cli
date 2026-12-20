@@ -53,6 +53,7 @@ struct Found {
     std::optional<Global> global;
     qsizetype option = -1;
     const OptionSpec* spec = nullptr;
+    bool negated = false;
 };
 
 template <typename Pred> const GlobalSpec* findGlobal(bool allowVersion, Pred matches) {
@@ -82,9 +83,19 @@ QChar normaliseShort(QChar c, bool allowVersion) {
 }
 
 std::optional<Found> findLong(const QList<OptionSpec>& options, bool allowVersion, const QString& name) {
-    return find(options, allowVersion, [&](const OptionSpec& spec) {
+    auto found = find(options, allowVersion, [&](const OptionSpec& spec) {
         return spec.longName == name;
     });
+    if (found || !name.startsWith(u"no-"))
+        return found;
+
+    const auto positive = name.mid(3);
+    found = find(options, allowVersion, [&](const OptionSpec& spec) {
+        return spec.negatable && spec.longName == positive;
+    });
+    if (found)
+        found->negated = true;
+    return found;
 }
 
 std::optional<Found> findShort(const QList<OptionSpec>& options, bool allowVersion, QChar c) {
@@ -139,12 +150,16 @@ struct Label {
 
 using Row = std::pair<Label, QString>;
 
+QString longFlag(const OptionSpec& spec) {
+    return (spec.negatable ? u"--[no-]"_s : u"--"_s) + spec.longName;
+}
+
 Label optionLabel(const OptionSpec& spec) {
     Label label;
     if (!spec.shortName.isNull())
         label.add(u'-' + QString(spec.shortName), ansi::Bold | ansi::Green).add(u", "_s);
 
-    label.add(u"--"_s + spec.longName, ansi::Bold | ansi::Cyan);
+    label.add(longFlag(spec), ansi::Bold | ansi::Cyan);
 
     if (!spec.isFlag())
         label.add(u" "_s).add(spec.metavar, ansi::Bold | ansi::Yellow);
@@ -153,7 +168,7 @@ Label optionLabel(const OptionSpec& spec) {
 }
 
 QString optionUsage(const OptionSpec& spec) {
-    auto usage = spec.shortName.isNull() ? ansi::styled(ansi::Cyan, u"--"_s + spec.longName)
+    auto usage = spec.shortName.isNull() ? ansi::styled(ansi::Cyan, longFlag(spec))
                                          : ansi::styled(ansi::Green, u'-' + QString(spec.shortName));
     if (!spec.isFlag())
         usage += u' ' + ansi::styled(ansi::Yellow, spec.metavar);
@@ -167,7 +182,7 @@ QString optionalUsage(const OptionSpec& spec) {
 QString optionNames(const QList<OptionSpec>& options) {
     QStringList names;
     for (const auto& spec : options) {
-        auto name = u"--"_s + spec.longName;
+        auto name = longFlag(spec);
         if (!spec.shortName.isNull())
             name.prepend(u'-' + QString(spec.shortName) + u'/');
         names << name;
@@ -338,6 +353,9 @@ private:
 
         if (found->spec->isFlag() && value)
             return fail(m_usage, m_context, u"argument --%1: ignored explicit argument '%2'"_s.arg(name, *value));
+
+        if (found->spec->negatable)
+            return apply(*found, found->negated ? u"false"_s : u"true"_s);
 
         if (!found->spec->isFlag() && !value) {
             if (++i >= args.size())

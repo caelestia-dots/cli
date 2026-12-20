@@ -26,6 +26,7 @@ struct OptionSpec {
     QString help;
     QString metavar;
     QStringList choices;
+    bool negatable = false;
 
     [[nodiscard]] bool isFlag() const { return metavar.isEmpty(); }
 };
@@ -81,6 +82,21 @@ template <typename T> Option<T> flag(bool T::* member, QChar shortName, const QS
         },
         [member](T& args, const QString&) {
             args.*member = true;
+            return true;
+        },
+    };
+}
+
+// Matches both --name and --no-name, storing true or false respectively
+template <typename T> Option<T> toggle(std::optional<bool> T::* member, const QString& longName, const QString& help) {
+    return {
+        {
+            .longName = longName,
+            .help = help,
+            .negatable = true,
+        },
+        [member](T& args, const QString& value) {
+            args.*member = value == u"true";
             return true;
         },
     };
