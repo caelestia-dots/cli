@@ -8,12 +8,16 @@ namespace caelestia::cli::wallpaper {
 
 struct SetArgs {
     QString path;
-    bool noSmart = false;
+    std::optional<bool> smart;
+    std::optional<bool> smartMode;
+    std::optional<bool> smartFlavour;
 };
 
 struct RandomArgs {
     std::optional<QString> dir;
-    bool noSmart = false;
+    std::optional<bool> smart;
+    std::optional<bool> smartMode;
+    std::optional<bool> smartFlavour;
 };
 
 parser::NodePtr parserNode();

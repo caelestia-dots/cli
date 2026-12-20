@@ -141,7 +141,12 @@ $complete -n "$at wallpaper" -a 'random' -d 'Switch to a random wallpaper'
 $complete -n "$in wallpaper set" -F
 $complete -n "$in wallpaper random" -a '(__fish_complete_directories)'
 for command in set random
-    $complete -n "$in wallpaper $command" -l 'no-smart' -d 'Do not change the scheme mode based on wallpaper colour'
+    $complete -n "$in wallpaper $command" -l 'smart' -d 'Pick the scheme mode and flavour from the wallpaper'
+    $complete -n "$in wallpaper $command" -l 'no-smart' -d 'Do not pick the scheme mode or flavour from the wallpaper'
+    $complete -n "$in wallpaper $command" -l 'smart-mode' -d 'Pick the scheme mode from the wallpaper'
+    $complete -n "$in wallpaper $command" -l 'no-smart-mode' -d 'Do not pick the scheme mode from the wallpaper'
+    $complete -n "$in wallpaper $command" -l 'smart-flavour' -d 'Pick the scheme flavour from the wallpaper'
+    $complete -n "$in wallpaper $command" -l 'no-smart-flavour' -d 'Do not pick the scheme flavour from the wallpaper'
 end
 
 # Install

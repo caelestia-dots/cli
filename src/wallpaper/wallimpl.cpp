@@ -3,6 +3,7 @@
 #include <qrandom.h>
 #include <qstandardpaths.h>
 
+#include <caelestia/config/config.hpp>
 #include <caelestia/media/analysis.hpp>
 #include <caelestia/wallpaper/wallpaper.hpp>
 
@@ -18,6 +19,14 @@ namespace {
 
 QString escape(QString s) {
     return s.replace(u'\\', u"\\\\"_s).replace(u'\"', u"\\\""_s);
+}
+
+config::SmartSchemeOpts smartOpts(const SetArgs& args) {
+    const auto configured = config::Config::instance().scheme().smart();
+    return {
+        .mode = args.smartMode.value_or(args.smart.value_or(configured.mode)),
+        .flavour = args.smartFlavour.value_or(args.smart.value_or(configured.flavour)),
+    };
 }
 
 QString defaultDir() {
@@ -44,7 +53,7 @@ int get(const parser::NoArgs& args, const parser::Context& context) {
 
 int set(const SetArgs& args, const parser::Context& context) {
     try {
-        lib::set(args.path, !args.noSmart).waitForFinished();
+        lib::set(args.path, smartOpts(args)).waitForFinished();
     } catch (const std::exception& e) {
         return common::printError(QString::fromUtf8(e.what()), context.json);
     }
@@ -71,7 +80,8 @@ int random(const RandomArgs& args, const parser::Context& context) {
             chosen = entry.absoluteFilePath();
     }
 
-    return set({ .path = chosen, .noSmart = args.noSmart }, context);
+    return set({ .path = chosen, .smart = args.smart, .smartMode = args.smartMode, .smartFlavour = args.smartFlavour },
+        context);
 }
 
 } // namespace caelestia::cli::wallpaper

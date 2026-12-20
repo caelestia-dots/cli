@@ -1,3 +1,4 @@
+#include <caelestia/config/config.hpp>
 #include <caelestia/scheme/scheme.hpp>
 #include <caelestia/wallpaper/wallpaper.hpp>
 
@@ -47,6 +48,7 @@ private slots:
     void init() {
         QFile::remove(statePath());
         QFile::remove(scheme::statePath());
+        caelestia::config::Config::instance().scheme().setSmart({});
     }
 
     void setsWallpaper() {
@@ -102,10 +104,36 @@ private slots:
 
     void noSmartKeepsDynamicVariant() {
         seedDynamicScheme();
-        QCOMPARE(set({ .path = m_image, .noSmart = true }).exit, 0);
+        QCOMPARE(set({ .path = m_image, .smart = false }).exit, 0);
         const auto data = loadedScheme();
         QCOMPARE(data.flavour, u"vibrant"_s);
         QCOMPARE(data.mode, scheme::Mode::Light);
+    }
+
+    void partOverridesWholeToggle() {
+        seedDynamicScheme();
+        QCOMPARE(set({ .path = m_image, .smart = false, .smartMode = true }).exit, 0);
+        const auto data = loadedScheme();
+        QCOMPARE(data.flavour, u"vibrant"_s);
+        QCOMPARE(data.mode, scheme::Mode::Dark);
+    }
+
+    void configDisablesSmartByDefault() {
+        caelestia::config::Config::instance().scheme().setSmart({ .mode = false });
+        seedDynamicScheme();
+        QCOMPARE(set({ .path = m_image }).exit, 0);
+        const auto data = loadedScheme();
+        QCOMPARE(data.flavour, u"tonalspot"_s);
+        QCOMPARE(data.mode, scheme::Mode::Light);
+    }
+
+    void flagOverridesConfig() {
+        caelestia::config::Config::instance().scheme().setSmart({ .mode = false, .flavour = false });
+        seedDynamicScheme();
+        QCOMPARE(set({ .path = m_image, .smart = true }).exit, 0);
+        const auto data = loadedScheme();
+        QCOMPARE(data.flavour, u"tonalspot"_s);
+        QCOMPARE(data.mode, scheme::Mode::Dark);
     }
 
     void dispatchesFromParser() {

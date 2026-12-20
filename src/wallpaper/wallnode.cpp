@@ -6,8 +6,12 @@ using Qt::StringLiterals::operator""_s;
 
 namespace {
 
-template <typename T> parser::Option<T> noSmartOption() {
-    return parser::flag(&T::noSmart, {}, u"no-smart"_s, u"do not change the scheme mode based on wallpaper colour"_s);
+template <typename T> QList<parser::Option<T>> smartOptions() {
+    return {
+        parser::toggle(&T::smart, u"smart"_s, u"pick the scheme mode and flavour from the wallpaper"_s),
+        parser::toggle(&T::smartMode, u"smart-mode"_s, u"pick the scheme mode from the wallpaper"_s),
+        parser::toggle(&T::smartFlavour, u"smart-flavour"_s, u"pick the scheme flavour from the wallpaper"_s),
+    };
 }
 
 } // namespace
@@ -25,7 +29,7 @@ parser::NodePtr parserNode() {
             parser::leaf<SetArgs>({
                 .name = u"set"_s,
                 .help = u"switch to a wallpaper"_s,
-                .options = { noSmartOption<SetArgs>() },
+                .options = smartOptions<SetArgs>(),
                 .positionals = {
                     parser::positional(&SetArgs::path, u"PATH"_s, u"the wallpaper to switch to"_s),
                 },
@@ -34,7 +38,7 @@ parser::NodePtr parserNode() {
             parser::leaf<RandomArgs>({
                 .name = u"random"_s,
                 .help = u"switch to a random wallpaper"_s,
-                .options = { noSmartOption<RandomArgs>() },
+                .options = smartOptions<RandomArgs>(),
                 .positionals = {
                     parser::positional(&RandomArgs::dir, u"DIR"_s, u"the directory to pick from"_s),
                 },
