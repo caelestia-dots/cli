@@ -20,7 +20,6 @@ namespace ansi = common::ansi;
 
 namespace {
 
-constexpr QStringView k_dynamic = u"dynamic";
 constexpr QStringView k_noState = u"Scheme has not been set or is invalid";
 
 using Entries = QList<std::pair<QString, QStringList>>;
@@ -79,8 +78,12 @@ Entries flavourEntries(const lib::Scheme& scheme) {
     return entries;
 }
 
+bool isDynamic(const QString& name) {
+    return lib::Scheme::dynamicNames().contains(name);
+}
+
 std::shared_ptr<lib::Scheme> schemeForName(const QString& name) {
-    return name == k_dynamic ? lib::Scheme::forColour(Qt::black) : lib::Scheme::forName(name).takeResult();
+    return isDynamic(name) ? lib::Scheme::forColour(name, Qt::black) : lib::Scheme::forName(name).takeResult();
 }
 
 void printValues(const QString& key, const QStringList& values, bool json) {
@@ -152,7 +155,8 @@ int listCurrent(const ListArgs& args, const parser::Context& context) {
 
 int listNamed(const ListArgs& args, const parser::Context& context) {
     auto schemes = lib::Scheme::all().takeResult();
-    schemes << lib::Scheme::forColour(Qt::black);
+    for (const auto& name : lib::Scheme::dynamicNames())
+        schemes << lib::Scheme::forColour(name, Qt::black);
 
     if (args.flavours == args.modes) {
         if (!args.flavours) {
@@ -175,7 +179,7 @@ int listNamed(const ListArgs& args, const parser::Context& context) {
 
 std::shared_ptr<lib::Scheme> resolveScheme(const std::optional<QString>& requested, QStringList& warnings) {
     auto name = requested;
-    if (name && *name != k_dynamic && !std::ranges::any_of(lib::Scheme::all().takeResult(), [&name](const auto& s) {
+    if (name && !isDynamic(*name) && !std::ranges::any_of(lib::Scheme::all().takeResult(), [&name](const auto& s) {
             return s->name() == *name;
         })) {
         warnings << u"Scheme \"%1\" does not exist"_s.arg(*name);
@@ -187,11 +191,11 @@ std::shared_ptr<lib::Scheme> resolveScheme(const std::optional<QString>& request
         name = state ? state->name : lib::defaultScheme().takeResult().name;
     }
 
-    auto scheme = *name == k_dynamic ? lib::Scheme::forMedia(wallpaper::currentWallpaper()).takeResult()
-                                     : lib::Scheme::forName(*name).takeResult();
+    auto scheme = isDynamic(*name) ? lib::Scheme::forMedia(*name, wallpaper::currentWallpaper()).takeResult()
+                                   : lib::Scheme::forName(*name).takeResult();
     if (!scheme)
-        throw std::runtime_error(*name == k_dynamic ? "Could not generate a scheme from the current wallpaper"
-                                                    : u"Scheme \"%1\" does not exist"_s.arg(*name).toStdString());
+        throw std::runtime_error(isDynamic(*name) ? "Could not generate a scheme from the current wallpaper"
+                                                  : u"Scheme \"%1\" does not exist"_s.arg(*name).toStdString());
     return scheme;
 }
 
@@ -206,7 +210,7 @@ lib::Flavour resolveFlavour(const lib::Scheme& scheme, const std::optional<QStri
         if (auto flavour = scheme.flavour(state->flavour))
             return *flavour;
 
-    if (scheme.name() == k_dynamic)
+    if (isDynamic(scheme.name()))
         if (auto flavour = scheme.flavour(
                 lib::smartChoice(media::analyseForPath(wallpaper::currentWallpaper()).takeResult()).flavour))
             return *flavour;

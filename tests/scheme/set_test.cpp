@@ -159,6 +159,21 @@ private slots:
         verifyCurrent(u"dynamic"_s, u"vibrant"_s, Mode::Light);
     }
 
+    void setsHardDynamicScheme() {
+        writeFile(caelestia::wallpaper::statePath(), m_image.toUtf8());
+        QCOMPARE(set({ .name = u"dynamic-hard"_s, .flavour = u"vibrant"_s, .mode = Mode::Light }).out,
+            u"Scheme set to dynamic-hard (vibrant, light)\n"_s);
+        verifyCurrent(u"dynamic-hard"_s, u"vibrant"_s, Mode::Light);
+    }
+
+    void blackFallsBackToDark() {
+        writeFile(caelestia::wallpaper::statePath(), m_image.toUtf8());
+        const auto result = set({ .name = u"dynamic-black"_s, .flavour = u"tonalspot"_s, .mode = Mode::Light });
+        QCOMPARE(result.exit, 0);
+        QCOMPARE(result.err, u"\"light\" is not a mode of scheme dynamic-black (tonalspot)\n"_s);
+        QCOMPARE(result.out, u"Scheme set to dynamic-black (tonalspot, dark)\n"_s);
+    }
+
     void picksDynamicFlavourFromWallpaper() {
         writeFile(caelestia::wallpaper::statePath(), m_image.toUtf8());
         QCOMPARE(set({ .name = u"dynamic"_s }).out, u"Scheme set to dynamic (tonalspot, dark)\n"_s);

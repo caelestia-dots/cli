@@ -40,14 +40,17 @@ private slots:
         QVERIFY(result.err.isEmpty());
         QVERIFY(result.out.contains(u"caelestia\n  default: light, dark\n"_s));
         QVERIFY(result.out.contains(u"catppuccin\n  frappe: dark\n  latte: light\n"_s));
-        QVERIFY(result.out.endsWith(u"  cmf: light, dark\n"_s));
+        QVERIFY(result.out.endsWith(u"  cmf: dark\n"_s));
     }
 
     void listsAllJson() {
         const auto result = list(scheme::ListArgs(), true);
         QCOMPARE(result.exit, 0);
         const auto schemes = result.json().value(u"schemes"_s).toArray();
-        QCOMPARE(schemes.last().toObject().value(u"name"_s).toString(), u"dynamic"_s);
+        const auto last = schemes.size() - 1;
+        QCOMPARE(schemes.at(last - 2).toObject().value(u"name"_s).toString(), u"dynamic"_s);
+        QCOMPARE(schemes.at(last - 1).toObject().value(u"name"_s).toString(), u"dynamic-hard"_s);
+        QCOMPARE(schemes.at(last).toObject().value(u"name"_s).toString(), u"dynamic-black"_s);
 
         const auto flavours = entry(schemes, u"catppuccin"_s).value(u"flavours"_s).toArray();
         QCOMPARE(flavours.size(), 4);
@@ -62,8 +65,8 @@ private slots:
         const auto names = result.out.split(u'\n', Qt::SkipEmptyParts);
         QVERIFY(names.contains(u"caelestia"_s));
         QVERIFY(names.contains(u"catppuccin"_s));
-        QCOMPARE(names.last(), u"dynamic"_s);
-        QVERIFY(std::ranges::is_sorted(names.first(names.size() - 1)));
+        QCOMPARE(names.last(3), (QStringList{ u"dynamic"_s, u"dynamic-hard"_s, u"dynamic-black"_s }));
+        QVERIFY(std::ranges::is_sorted(names.first(names.size() - 3)));
     }
 
     void listsNamesJson() {
@@ -71,7 +74,9 @@ private slots:
         QCOMPARE(result.exit, 0);
         const auto names = result.json().value(u"names"_s).toArray();
         QVERIFY(names.contains(u"gruvbox"_s));
-        QCOMPARE(names.last().toString(), u"dynamic"_s);
+        QCOMPARE(names.at(names.size() - 3).toString(), u"dynamic"_s);
+        QCOMPARE(names.at(names.size() - 2).toString(), u"dynamic-hard"_s);
+        QCOMPARE(names.last().toString(), u"dynamic-black"_s);
     }
 
     void listsFlavoursOfCurrent() {
