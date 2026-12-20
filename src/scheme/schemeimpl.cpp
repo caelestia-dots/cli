@@ -155,7 +155,8 @@ int listCurrent(const ListArgs& args, const parser::Context& context) {
 
 int listNamed(const ListArgs& args, const parser::Context& context) {
     auto schemes = lib::Scheme::all().takeResult();
-    for (const auto& name : lib::Scheme::dynamicNames())
+    const auto dynamicNames = lib::Scheme::dynamicNames();
+    for (const auto& name : dynamicNames)
         schemes << lib::Scheme::forColour(name, Qt::black);
 
     if (args.flavours == args.modes) {
