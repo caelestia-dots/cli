@@ -1,89 +1,82 @@
 {
   rev,
   lib,
-  python3,
-  installShellFiles,
-  swappy,
-  libnotify,
-  slurp,
+  stdenv,
+  cmake,
+  ninja,
+  qt6,
+  ftxui,
   wl-clipboard,
   cliphist,
-  xdg-utils,
-  dart-sass,
-  grim,
   fuzzel,
-  gpu-screen-recorder,
-  ffmpeg,
-  dconf,
-  killall,
+  xdg-utils,
+  caelestia-lib,
   caelestia-shell,
+  debug ? false,
   withShell ? false,
-  discordBin ? "discord",
-  qtctStyle ? "Darkly",
-}:
-python3.pkgs.buildPythonApplication {
-  pname = "caelestia-cli";
-  version = "${rev}";
-  src = ./.;
-  pyproject = true;
+}: let
+  version = "1.0.0";
 
-  build-system = with python3.pkgs; [
-    hatch-vcs
-    hatchling
-  ];
-
-  dependencies = with python3.pkgs; [
-    materialyoucolor
-    pillow
-  ];
-
-  pythonImportsCheck = ["caelestia"];
-
-  nativeBuildInputs = [installShellFiles];
-  propagatedBuildInputs =
+  runtimeDeps =
     [
-      swappy
-      libnotify
-      slurp
       wl-clipboard
       cliphist
-      xdg-utils
-      dart-sass
-      grim
       fuzzel
-      gpu-screen-recorder
-      ffmpeg
-      dconf
-      killall
+      xdg-utils
     ]
+    ++ caelestia-lib.runtimeDeps
     ++ lib.optional withShell caelestia-shell;
+in
+  stdenv.mkDerivation {
+    inherit version;
+    pname = "caelestia-cli${lib.optionalString debug "-debug"}";
+    src = ./.;
 
-  env.SETUPTOOLS_SCM_PRETEND_VERSION = 1;
+    nativeBuildInputs = [cmake ninja qt6.wrapQtAppsHook];
+    buildInputs = [caelestia-lib qt6.qtbase qt6.qtwayland qt6.qtimageformats ftxui];
 
-  patchPhase = ''
-    # Replace qs config call with nix shell pkg bin
-    substituteInPlace src/caelestia/subcommands/shell.py \
-    	--replace-fail '"qs", "-c", "caelestia"' '"caelestia-shell"'
-    substituteInPlace src/caelestia/subcommands/screenshot.py \
-    	--replace-fail '"qs", "-c", "caelestia"' '"caelestia-shell"'
+    cmakeBuildType =
+      if debug
+      then "Debug"
+      else "RelWithDebInfo";
 
-    # Use config bin instead of discord + fix todoist
-    substituteInPlace src/caelestia/subcommands/toggle.py \
-    	--replace-fail 'discord' ${discordBin} \
-      --replace-fail '["todoist"]' '["todoist.desktop"]'
+    cmakeFlags = [
+      (lib.cmakeFeature "VERSION" version)
+      (lib.cmakeFeature "GIT_REVISION" rev)
+      (lib.cmakeFeature "DISTRIBUTOR" "nix-flake")
+    ];
 
-    # Use config style instead of darkly
-    substituteInPlace src/caelestia/data/templates/qtengine.json \
-    	--replace-fail 'Darkly' '${qtctStyle}'
-  '';
+    dontStrip = debug;
 
-  postInstall = "installShellCompletion completions/caelestia.fish";
+    prePatch = ''
+      # Replace qs config call with nix shell pkg bin
+      substituteInPlace src/shell/shellimpl.cpp \
+        --replace-fail 'QStringList{ u"-c"_s, u"caelestia"_s } + args' 'args' \
+        --replace-fail 'u"qs"_s' 'u"caelestia-shell"_s'
+      substituteInPlace src/main.cpp \
+        --replace-fail 'u"qs"_s' 'u"caelestia-shell"_s'
+    '';
 
-  meta = {
-    description = "The main control script for the Caelestia dotfiles";
-    homepage = "https://github.com/caelestia-dots/cli";
-    license = lib.licenses.gpl3Only;
-    mainProgram = "caelestia";
-    platforms = lib.platforms.linux;
-  };
-}
+    qtWrapperArgs = [
+      "--prefix PATH : ${lib.makeBinPath runtimeDeps}"
+      "--prefix XDG_DATA_DIRS : ${lib.makeSearchPath "share" ([caelestia-lib] ++ lib.optional withShell caelestia-shell)}"
+    ];
+
+    postFixup = ''
+      for helper in $out/lib/caelestia/bin/*; do
+        wrapQtApp "$helper"
+      done
+    '';
+
+    passthru = {
+      inherit stdenv;
+    };
+
+    meta = {
+      description = "The official CLI for Caelestia";
+      homepage = "https://github.com/caelestia-dots/cli";
+      license = lib.licenses.gpl3Only;
+      mainProgram = "caelestia";
+      platforms = lib.platforms.linux;
+    };
+  }

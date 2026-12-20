@@ -1,0 +1,21 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: caelestia-dots/.github/.github/workflows/build.yml@main
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: read
+    with:
+      image: cli-arch-env

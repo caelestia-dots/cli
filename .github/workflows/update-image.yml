@@ -12,7 +12,5 @@ jobs:
       packages: write
     with:
       image: cli-arch-env
-      packages: >-
-        qt6-base qt6-wayland qt6-imageformats zstd
-      aur-packages: >-
-        caelestia-lib ftxui
+      packages: dbus qt6-base qt6-wayland qt6-imageformats zstd
+      aur-packages: caelestia-lib ftxui
