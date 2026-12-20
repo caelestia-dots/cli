@@ -294,7 +294,7 @@ void saveMigration(const Context& context) {
 
     lib::saveState(context.state);
     lib::saveConfig(*context.existingConfig);
-    output::log(u"Migrated the existing install to the new config format"_s);
+    output::info(u"Migrated the existing install to the new config format"_s);
 }
 
 int doRun(Command command, const Args& args) {

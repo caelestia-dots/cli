@@ -125,9 +125,9 @@ void pullDots(Context& context, const lib::Generator& generator, const lib::Conf
         for (auto it = reconcile.newMembers.cbegin(); it != reconcile.newMembers.cend(); ++it)
             context.newMembers[it.key()] += it.value();
     } catch (const lib::ManifestError&) {
-        output::log(u"The installed manifest is unreadable; keeping the existing components"_s);
+        output::warn(u"The installed manifest is unreadable; keeping the existing components"_s);
     } catch (const lib::SourceError&) {
-        output::log(u"The installed manifest is missing; keeping the existing components"_s);
+        output::warn(u"The installed manifest is missing; keeping the existing components"_s);
     }
 }
 
