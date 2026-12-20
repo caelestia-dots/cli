@@ -8,11 +8,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797508923,
-        "narHash": "sha256-E+nbTPEmXtKiEyvXOVT2DQj03vb26ww3wi5GH5A4na8=",
+        "lastModified": 1797753310,
+        "narHash": "sha256-oe9AW79rZGtxTKcQ3gk2bC51JZhkHQ8FAJnJPuuhqL0=",
         "owner": "caelestia-dots",
         "repo": "lib",
-        "rev": "61e611956ab2b5cdc9a4a8c87f5bfd4413f9759c",
+        "rev": "9308a870a34e7b949daa70d805a85ebb859809f1",
         "type": "github"
       },
       "original": {
