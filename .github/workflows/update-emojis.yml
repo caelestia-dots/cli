@@ -13,11 +13,14 @@ permissions: {}
 concurrency:
   group: update-branch-${{ github.ref }}
   queue: max
+
 jobs:
   update:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/${{ github.repository_owner }}/cli-arch-env:latest
+    permissions:
+      packages: read # Needed to pull the private CI image
 
     steps:
       - name: Checkout as app
