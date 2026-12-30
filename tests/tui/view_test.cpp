@@ -515,6 +515,27 @@ exec = ["nvim"]
         QCOMPARE(optionsOf(ReviewInput{}), (std::pair{ false, false }));
     }
 
+    void reviewOffersFlatpakUpgrade() {
+        ReviewInput input;
+        input.flatpakUpdates = {
+            { .application = u"org.example.App"_s,
+                .version = u"1.0"_s,
+                .newVersion = u"2.0"_s,
+                .installation = u"system"_s },
+        };
+        ReviewModel model(input);
+        const auto view = reviewView(model, m_theme, { .confirmLabel = u"Update"_s });
+
+        QVERIFY(shows(view, u"Flatpak updates (1)"_s));
+        QVERIFY(shows(view, u"org.example.App 1.0 -> 2.0"_s));
+        QVERIFY(shows(view, u"[x] Upgrade Flatpak packages"_s));
+
+        click(view, u"Upgrade Flatpak"_s, 2);
+        QVERIFY(!model.flatpakUpgrade());
+        QVERIFY(shows(view, u"[ ] Upgrade Flatpak packages"_s));
+        QVERIFY(!shows(view, u"Flatpak updates"_s));
+    }
+
     void reviewTogglesConflictOverwrite() {
         ReviewInput input;
         input.plan.conflicts = { { .repoPath = u"b"_s, .dest = u"/home/u/b"_s } };

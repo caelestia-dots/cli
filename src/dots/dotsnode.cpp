@@ -10,6 +10,10 @@ parser::Option<Args> noUpgrade() {
     return parser::flag(&Args::noUpgrade, {}, u"no-upgrade"_s, u"do not upgrade system packages"_s);
 }
 
+parser::Option<Args> noFlatpak() {
+    return parser::flag(&Args::noFlatpak, {}, u"no-flatpak"_s, u"do not upgrade Flatpak packages"_s);
+}
+
 parser::Option<Args> noConfirm() {
     return parser::flag(&Args::noConfirm, {}, u"noconfirm"_s, u"use defaults for all prompts"_s);
 }
@@ -26,6 +30,7 @@ parser::NodePtr installNode() {
             parser::value(&Args::config, {}, u"config"_s, u"FILE"_s, u"a JSON file with the config to install"_s),
             parser::flag(&Args::noBackup, {}, u"no-backup"_s, u"do not back up the files to overwrite"_s),
             noUpgrade(),
+            noFlatpak(),
             noConfirm(),
         },
         .run =
@@ -43,6 +48,7 @@ parser::NodePtr updateNode() {
             parser::value(&Args::source, {}, u"source"_s, u"URL"_s, u"move to another dots source"_s),
             parser::value(&Args::branch, {}, u"branch"_s, u"NAME"_s, u"move to another dots branch"_s),
             noUpgrade(),
+            noFlatpak(),
             noConfirm(),
         },
         .run =
