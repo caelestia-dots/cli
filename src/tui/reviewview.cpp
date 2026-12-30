@@ -366,11 +366,15 @@ private:
         }
 
         const auto accent = ftxui::color(m_theme.accent);
-        if (m_model.offersUpgrade() || m_model.offersBackup()) {
+        if (m_model.offersUpgrade() || m_model.offersFlatpakUpgrade() || m_model.offersBackup()) {
             addHeading(out, u"Options"_s, ftxui::nothing);
             if (m_model.offersUpgrade())
                 addCheck(out, m_model.upgrade(), accent, u"Upgrade system packages"_s, [this] {
                     m_model.toggleUpgrade();
+                });
+            if (m_model.offersFlatpakUpgrade())
+                addCheck(out, m_model.flatpakUpgrade(), accent, u"Upgrade Flatpak packages"_s, [this] {
+                    m_model.toggleFlatpakUpgrade();
                 });
             if (m_model.offersBackup())
                 addCheck(out, m_model.backup(), accent, u"Back up files that will be overwritten"_s, [this] {

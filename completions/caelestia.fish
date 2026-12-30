@@ -155,12 +155,14 @@ $complete -n "$in install" -l 'branch' -d 'Use a custom dots branch' -x
 $complete -n "$in install" -l 'config' -d 'A JSON file with the config to install' -rF
 $complete -n "$in install" -l 'no-backup' -d 'Do not back up the files to overwrite'
 $complete -n "$in install" -l 'no-upgrade' -d 'Do not upgrade system packages'
+$complete -n "$in install" -l 'no-flatpak' -d 'Do not upgrade Flatpak packages'
 $complete -n "$in install" -l 'noconfirm' -d 'Use defaults for all prompts'
 
 # Update
 $complete -n "$in update" -l 'source' -d 'Move to another dots source' -x
 $complete -n "$in update" -l 'branch' -d 'Move to another dots branch' -x
 $complete -n "$in update" -l 'no-upgrade' -d 'Do not upgrade system packages'
+$complete -n "$in update" -l 'no-flatpak' -d 'Do not upgrade Flatpak packages'
 $complete -n "$in update" -l 'noconfirm' -d 'Use defaults for all prompts'
 
 # Edit

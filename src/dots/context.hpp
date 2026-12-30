@@ -17,6 +17,7 @@
 
 #include "tui/flow.hpp"
 #include "dots.hpp"
+#include "flatpak.hpp"
 
 namespace caelestia::cli::dots {
 
@@ -52,6 +53,7 @@ struct Context {
     QString revision;
     caelestia::dots::Manifest manifest;
     packages::UpdateCheck systemCheck;
+    flatpak::UpdateCheck flatpakCheck;
     caelestia::dots::Config initialConfig;
     QStringList subjects;
     QHash<QString, QStringList> newMembers;

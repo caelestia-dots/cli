@@ -155,7 +155,8 @@ Review review(const Traits& traits, const Args& args, const Context& context, co
         plan.conflicts.clear();
     }
 
-    auto warnings = validation.errors + validation.warnings + plan.warnings + context.systemCheck.warnings;
+    auto warnings = validation.errors + validation.warnings + plan.warnings + context.systemCheck.warnings +
+                    context.flatpakCheck.warnings;
 
     auto appChanges = context.manifest.appDefaults(config, context.currentApps);
     for (auto it = chosenApps.cbegin(); it != chosenApps.cend(); ++it)
@@ -168,11 +169,22 @@ Review review(const Traits& traits, const Args& args, const Context& context, co
 
     auto installed = installedPackages(context.backend, plan.packagesToInstall);
 
+    QList<tui::FlatpakUpdate> flatpakUpdates;
+    for (const auto& update : context.flatpakCheck.updates) {
+        flatpakUpdates << tui::FlatpakUpdate{
+            .application = update.application,
+            .version = update.version,
+            .newVersion = update.newVersion,
+            .installation = update.installation,
+        };
+    }
+
     return {
         .input = {
             .plan = std::move(plan),
             .installedPackages = std::move(installed),
             .systemUpdates = context.systemCheck.updates,
+            .flatpakUpdates = std::move(flatpakUpdates),
             .subjects = context.subjects,
             .warnings = std::move(warnings),
             .appChanges = std::move(appChanges),
@@ -306,6 +318,18 @@ void applyDecision(
         waitForTransaction(context.backend->upgrade());
     }
 
+    if (decision.choices.flatpakUpgrade) {
+        QStringList installations;
+        for (const auto& update : context.flatpakCheck.updates) {
+            if (!installations.contains(update.installation))
+                installations << update.installation;
+        }
+        if (!installations.isEmpty()) {
+            output::log(u"Upgrading Flatpak packages..."_s);
+            flatpak::upgrade(mode, installations);
+        }
+    }
+
     lib::saveState(context.state);
 
     // Overwrite plan file changes based on user choices
@@ -370,7 +394,7 @@ int doRun(Command command, const Args& args) {
 
     decision->plan.packagesToKeep = decision->choices.packagesToKeep;
     if (traits.readExisting && decision->plan.isEmpty() && decision->apps.isEmpty() && !decision->choices.upgrade &&
-        context.unchanged(decision->config)) {
+        !decision->choices.flatpakUpgrade && context.unchanged(decision->config)) {
         saveMigration(context);
         output::info(u"Nothing to do."_s);
         return 0;

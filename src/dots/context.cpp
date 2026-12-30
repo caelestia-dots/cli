@@ -186,12 +186,21 @@ Context getContext(const Traits& traits, const Args& args, packages::Mode mode, 
     if (traits.upgrade && !args.noUpgrade && context.backend)
         systemUpdates = context.backend->updates(true);
 
+    std::optional<QFuture<flatpak::UpdateCheck>> flatpakUpdates;
+    if (traits.upgrade && !args.noUpgrade && !args.noFlatpak && flatpak::available())
+        flatpakUpdates = QtFuture::makeReadyVoidFuture().then(QtFuture::Launch::Async, [] {
+            return flatpak::check();
+        });
+
     // Network bound, so run both the system update check and this in parallel
     loadSource(context, traits, interactive);
 
     if (systemUpdates)
         context.systemCheck =
             common::awaitWithMessage(*systemUpdates, interactive, u"Checking for system updates..."_s);
+    if (flatpakUpdates)
+        context.flatpakCheck =
+            common::awaitWithMessage(*flatpakUpdates, interactive, u"Checking for Flatpak updates..."_s);
 
     loadInitialConfig(context, traits, config);
 

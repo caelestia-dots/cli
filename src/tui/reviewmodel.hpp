@@ -11,10 +11,20 @@
 
 namespace caelestia::cli::tui {
 
+struct FlatpakUpdate {
+    QString application;
+    QString version;
+    QString newVersion;
+    QString installation;
+
+    bool operator==(const FlatpakUpdate&) const = default;
+};
+
 struct ReviewInput {
     dots::Plan plan;
     QStringList installedPackages; // Of plan.packagesToInstall, already installed
     QList<packages::Update> systemUpdates;
+    QList<FlatpakUpdate> flatpakUpdates;
     QStringList subjects;
     QStringList warnings;                    // validation + plan
     QHash<QString, QStringList> appChanges;  // App -> argv to write to config.json
@@ -28,6 +38,7 @@ struct ReviewChoices {
     QStringList conflictsToOverwrite; // the rest are written as .new
     bool backup = false;
     bool upgrade = false;
+    bool flatpakUpgrade = false;
 
     bool operator==(const ReviewChoices&) const = default;
 };
@@ -76,6 +87,10 @@ public:
     [[nodiscard]] bool upgrade() const;
     void toggleUpgrade();
 
+    [[nodiscard]] bool offersFlatpakUpgrade() const;
+    [[nodiscard]] bool flatpakUpgrade() const;
+    void toggleFlatpakUpgrade();
+
     [[nodiscard]] bool nothingToDo() const;
     [[nodiscard]] ReviewChoices choices() const;
     [[nodiscard]] QStringList text() const;
@@ -90,6 +105,7 @@ private:
     bool m_offersBackup;
     bool m_backup;
     bool m_upgrade;
+    bool m_flatpakUpgrade;
 };
 
 } // namespace caelestia::cli::tui

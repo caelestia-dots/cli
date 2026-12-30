@@ -20,6 +20,7 @@ struct Args {
     std::optional<QString> source;
     std::optional<QString> branch;
     bool noUpgrade = false;
+    bool noFlatpak = false;
     bool noBackup = false;
     bool noConfirm = false;
 };

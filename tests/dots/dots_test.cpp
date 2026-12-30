@@ -4,11 +4,13 @@
 #include <qjsondocument.h>
 #include <qjsonobject.h>
 #include <qprocess.h>
+#include <qstandardpaths.h>
 #include <qtest.h>
 
 #include <caelestia/config/config.hpp>
 #include <caelestia/dots/config.hpp>
 #include <caelestia/dots/state.hpp>
+#include <sys/stat.h>
 
 #include <memory>
 
@@ -70,6 +72,17 @@ public:
     [[nodiscard]] QString at(const QString& name) const { return path(name); }
 };
 
+constexpr auto k_fakeFlatpak = R"(PATH=/usr/bin:/bin
+echo "flatpak $*" >> "$FAKE_FLATPAK_LOG"
+case " $* " in
+    *" list "*"--user"*) cat "$FAKE_FLATPAK_USER_LIST" ;;
+    *" list "*) cat "$FAKE_FLATPAK_LIST" ;;
+    *" remote-ls "*"--user"*) cat "$FAKE_FLATPAK_USER_UPDATES" ;;
+    *" remote-ls "*) cat "$FAKE_FLATPAK_UPDATES" ;;
+    *" update "*) echo "updating $*" ;;
+esac
+)";
+
 class TestDots : public QObject {
     Q_OBJECT
 
@@ -78,6 +91,7 @@ private:
     std::unique_ptr<Environment> m_env;
     std::unique_ptr<QTemporaryDir> m_cwd;
     QString m_originalCwd;
+    QString m_originalPath;
     QString m_firstRev;
 
     static QHash<QString, QByteArray> files(const QByteArray& one) {
@@ -122,6 +136,43 @@ private:
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     }
 
+    void setupFakeFlatpak(const QByteArray& installed = "[]", const QByteArray& updates = "[]",
+        const QByteArray& userInstalled = "[]", const QByteArray& userUpdates = "[]") {
+        const auto bin = m_env->at(u"bin"_s);
+        QVERIFY(QDir().mkpath(bin));
+        const auto flatpak = bin + u"/flatpak"_s;
+        writeFile(flatpak, QByteArray("#!/bin/sh\n") + k_fakeFlatpak);
+        QCOMPARE(chmod(flatpak.toUtf8().constData(), 0755), 0);
+
+        if (const auto git = QStandardPaths::findExecutable(u"git"_s); !git.isEmpty())
+            QVERIFY(QFile::link(git, bin + u"/git"_s));
+
+        const auto file = [this](const QString& name, const QByteArray& data) {
+            const auto path = m_env->at(name);
+            writeFile(path, data);
+            return path;
+        };
+        const auto log = m_env->at(u"flatpak.log"_s);
+        QFile::remove(log);
+        qputenv("FAKE_FLATPAK_LOG", log.toUtf8());
+        qputenv("FAKE_FLATPAK_LIST", file(u"flatpak-list.json"_s, installed).toUtf8());
+        qputenv("FAKE_FLATPAK_UPDATES", file(u"flatpak-updates.json"_s, updates).toUtf8());
+        qputenv("FAKE_FLATPAK_USER_LIST", file(u"flatpak-user-list.json"_s, userInstalled).toUtf8());
+        qputenv("FAKE_FLATPAK_USER_UPDATES", file(u"flatpak-user-updates.json"_s, userUpdates).toUtf8());
+        qputenv("PATH", bin.toUtf8());
+    }
+
+    [[nodiscard]] QString flatpakLog() const { return readFile(m_env->at(u"flatpak.log"_s)); }
+
+    [[nodiscard]] static Output runUpdate(bool noFlatpak = false) {
+        dots::Args args;
+        args.noConfirm = true;
+        args.noFlatpak = noFlatpak;
+        return capture([&] {
+            return dots::run(dots::Command::Update, args);
+        });
+    }
+
     void installWithoutBackup() {
         const auto result = run(dots::Command::Install, { .config = configFile({}), .noBackup = true });
         QVERIFY2(result.exit == 0, qPrintable(result.err + result.out));
@@ -139,10 +190,12 @@ private slots:
         m_cwd = std::make_unique<QTemporaryDir>();
         QVERIFY(m_cwd->isValid());
         m_originalCwd = QDir::currentPath();
+        m_originalPath = qEnvironmentVariable("PATH");
         QVERIFY(QDir::setCurrent(m_cwd->path()));
     }
 
     void cleanup() {
+        qputenv("PATH", m_originalPath.toUtf8());
         QVERIFY(QDir::setCurrent(m_originalCwd));
         QFile::setPermissions(m_cwd->path(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         m_cwd.reset();
@@ -328,6 +381,56 @@ private slots:
         QVERIFY2(result.exit == 0, qPrintable(result.err + result.out));
         QCOMPARE(bytes(deployed(u"one"_s)), QByteArray("one v3"));
         QCOMPARE(lib::loadState().appliedRev, latest);
+    }
+
+    void updateUpgradesFlatpak() {
+        installWithoutBackup();
+        setupFakeFlatpak(R"([{"application_id":"org.example.App","version":"1.0","branch":"stable"}])",
+            R"([{"application_id":"org.example.App","version":"2.0","branch":"stable"}])");
+
+        const auto result = runUpdate();
+        QVERIFY2(result.exit == 0, qPrintable(result.err + result.out));
+        QVERIFY2(result.out.contains(u"Flatpak updates (1)"_s), qPrintable(result.out));
+        QVERIFY(result.out.contains(u"org.example.App 1.0 -> 2.0"_s));
+        QVERIFY(result.out.contains(u"Upgrading Flatpak packages..."_s));
+        const auto log = flatpakLog();
+        QVERIFY(log.contains(u"flatpak list --json --system"_s));
+        QVERIFY(log.contains(u"flatpak remote-ls --updates --json --system"_s));
+        QVERIFY(log.contains(u"flatpak update --system -y"_s));
+    }
+
+    void updateCanSkipFlatpak() {
+        installWithoutBackup();
+        setupFakeFlatpak(R"([{"application_id":"org.example.App","version":"1.0","branch":"stable"}])",
+            R"([{"application_id":"org.example.App","version":"2.0","branch":"stable"}])");
+
+        const auto result = runUpdate(true);
+        QVERIFY2(result.exit == 0, qPrintable(result.err + result.out));
+        QVERIFY(!result.out.contains(u"Flatpak"_s));
+        QVERIFY(flatpakLog().isEmpty());
+    }
+
+    void updateWithoutFlatpakHidesIt() {
+        installWithoutBackup();
+        setupFakeFlatpak(R"([{"application_id":"org.example.App","version":"1.0","branch":"stable"}])",
+            R"([{"application_id":"org.example.App","version":"2.0","branch":"stable"}])");
+        QVERIFY(QFile::remove(m_env->at(u"bin/flatpak"_s)));
+
+        const auto result = runUpdate();
+        QVERIFY2(result.exit == 0, qPrintable(result.err + result.out));
+        QVERIFY(!result.out.contains(u"Flatpak"_s));
+        QVERIFY(flatpakLog().isEmpty());
+    }
+
+    void updateNoUpgradeSkipsFlatpak() {
+        installWithoutBackup();
+        setupFakeFlatpak(R"([{"application_id":"org.example.App","version":"1.0","branch":"stable"}])",
+            R"([{"application_id":"org.example.App","version":"2.0","branch":"stable"}])");
+
+        const auto result = run(dots::Command::Update, {});
+        QVERIFY2(result.exit == 0, qPrintable(result.err + result.out));
+        QVERIFY(!result.out.contains(u"Flatpak"_s));
+        QVERIFY(flatpakLog().isEmpty());
     }
 
     void updateUpToDateIsQuiet() {

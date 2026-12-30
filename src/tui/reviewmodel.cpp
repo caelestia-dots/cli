@@ -70,6 +70,23 @@ QString removalNote(const dots::KeyRemoval& removal) {
     return u"mark as dep · needed by "_s % removal.requiredBy.value(0) % (more > 0 ? u" +%1"_s.arg(more) : QString());
 }
 
+QStringList flatpakLines(const QList<FlatpakUpdate>& updates) {
+    QStringList out;
+    for (const auto& update : updates) {
+        auto line = update.application;
+        if (!update.version.isEmpty() && !update.newVersion.isEmpty())
+            line += u" %1 -> %2"_s.arg(update.version, update.newVersion);
+        else if (!update.newVersion.isEmpty())
+            line += u" "_s + update.newVersion;
+        else if (!update.version.isEmpty())
+            line += u" "_s + update.version;
+        if (update.installation == u"user"_s)
+            line += u" (user)"_s;
+        out << line;
+    }
+    return out;
+}
+
 QStringList appLines(const ReviewInput& input) {
     QStringList out;
     for (auto it = input.appChanges.cbegin(); it != input.appChanges.cend(); ++it) {
@@ -92,7 +109,8 @@ ReviewModel::ReviewModel(ReviewInput input)
               return QFileInfo::exists(file);
           }))
     , m_backup(m_offersBackup)
-    , m_upgrade(offersUpgrade()) {}
+    , m_upgrade(offersUpgrade())
+    , m_flatpakUpgrade(offersFlatpakUpgrade()) {}
 
 QList<ReviewSection> ReviewModel::sections() const {
     using Kind = ReviewSection::Kind;
@@ -103,6 +121,7 @@ QList<ReviewSection> ReviewModel::sections() const {
         for (const auto& update : m_input.systemUpdates)
             upgrades << u"%1 %2 -> %3"_s.arg(update.package.name, update.package.version, update.newVersion);
     }
+    const auto flatpakUpdates = m_flatpakUpgrade ? flatpakLines(m_input.flatpakUpdates) : QStringList{};
 
     const QList<ReviewSection> all{
         components(plan),
@@ -132,6 +151,7 @@ QList<ReviewSection> ReviewModel::sections() const {
             .toggle = ReviewSection::Toggle::Overwrite,
         },
         { .title = u"System upgrades"_s, .lines = upgrades, .kind = Kind::Plain },
+        { .title = u"Flatpak updates"_s, .lines = flatpakUpdates, .kind = Kind::Plain },
         { .title = u"Warnings"_s, .lines = m_input.warnings, .kind = Kind::Warning },
     };
 
@@ -211,9 +231,22 @@ void ReviewModel::toggleUpgrade() {
         m_upgrade = !m_upgrade;
 }
 
+bool ReviewModel::offersFlatpakUpgrade() const {
+    return !m_input.flatpakUpdates.isEmpty();
+}
+
+bool ReviewModel::flatpakUpgrade() const {
+    return m_flatpakUpgrade;
+}
+
+void ReviewModel::toggleFlatpakUpgrade() {
+    if (offersFlatpakUpgrade())
+        m_flatpakUpgrade = !m_flatpakUpgrade;
+}
+
 bool ReviewModel::nothingToDo() const {
-    return m_input.plan.isEmpty() && m_input.systemUpdates.isEmpty() && m_input.subjects.isEmpty() &&
-           m_input.appChanges.isEmpty();
+    return m_input.plan.isEmpty() && m_input.systemUpdates.isEmpty() && m_input.flatpakUpdates.isEmpty() &&
+           m_input.subjects.isEmpty() && m_input.appChanges.isEmpty();
 }
 
 ReviewChoices ReviewModel::choices() const {
@@ -232,6 +265,7 @@ ReviewChoices ReviewModel::choices() const {
         .conflictsToOverwrite = overwrites,
         .backup = m_backup,
         .upgrade = m_upgrade,
+        .flatpakUpgrade = m_flatpakUpgrade,
     };
 }
 

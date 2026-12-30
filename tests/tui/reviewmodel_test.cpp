@@ -238,6 +238,42 @@ private slots:
         QVERIFY(!model.warnsBackupOverwrite());
     }
 
+    void flatpakUpdatesDefaultOnAndToggle() {
+        ReviewInput input;
+        input.flatpakUpdates = {
+            { .application = u"org.example.App"_s,
+                .version = u"1.0"_s,
+                .newVersion = u"2.0"_s,
+                .installation = u"system"_s },
+            { .application = u"org.example.Tool"_s,
+                .version = QString(),
+                .newVersion = u"3.0"_s,
+                .installation = u"user"_s },
+        };
+        ReviewModel model(input);
+        QVERIFY(model.offersFlatpakUpgrade());
+        QVERIFY(model.flatpakUpgrade());
+        QVERIFY(model.choices().flatpakUpgrade);
+        QVERIFY(!model.nothingToDo());
+
+        const auto sections = model.sections();
+        QCOMPARE(sections.size(), 1);
+        QCOMPARE(sections.first().title, u"Flatpak updates (2)"_s);
+        QCOMPARE(
+            sections.first().lines, (QStringList{ u"org.example.App 1.0 -> 2.0"_s, u"org.example.Tool 3.0 (user)"_s }));
+
+        model.toggleFlatpakUpgrade();
+        QVERIFY(!model.flatpakUpgrade());
+        QVERIFY(!model.choices().flatpakUpgrade);
+        QVERIFY(model.sections().isEmpty());
+
+        QVERIFY(!ReviewModel(ReviewInput{}).offersFlatpakUpgrade());
+        QVERIFY(!ReviewModel(ReviewInput{}).flatpakUpgrade());
+        ReviewModel none{ ReviewInput{} };
+        none.toggleFlatpakUpgrade();
+        QVERIFY(!none.choices().flatpakUpgrade);
+    }
+
     void nothingToDoForEmptyInput() {
         QVERIFY(ReviewModel(ReviewInput{}).nothingToDo());
         QVERIFY(!ReviewModel(sample()).nothingToDo());
@@ -249,6 +285,15 @@ private slots:
         ReviewInput upgradeOnly;
         upgradeOnly.systemUpdates = sample().systemUpdates;
         QVERIFY(!ReviewModel(upgradeOnly).nothingToDo());
+
+        ReviewInput flatpakOnly;
+        flatpakOnly.flatpakUpdates = {
+            { .application = u"org.example.App"_s,
+                .version = u"1.0"_s,
+                .newVersion = u"2.0"_s,
+                .installation = u"system"_s },
+        };
+        QVERIFY(!ReviewModel(flatpakOnly).nothingToDo());
     }
 
     void appChangesAreListedAndCountAsChanges() {
