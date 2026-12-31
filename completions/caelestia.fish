@@ -49,6 +49,7 @@ $complete -n $at -a 'screenshot' -d 'Take a screenshot'
 $complete -n $at -a 'record' -d 'Manage screen recording'
 $complete -n $at -a 'clipboard' -d 'Clipboard history'
 $complete -n $at -a 'emoji' -d 'Emoji/glyph utilities'
+$complete -n $at -a 'font' -d 'Manage system fonts'
 $complete -n $at -a 'wallpaper' -d 'Manage the wallpaper'
 $complete -n $at -a 'install' -d 'Install Caelestia'
 $complete -n $at -a 'update' -d 'Update Caelestia'
@@ -132,6 +133,31 @@ $complete -n "$at clipboard" -a 'delete' -d 'Delete entries from the clipboard h
 # Emoji
 $complete -n "$at emoji" -a 'list' -d 'Print the emoji/glyph data'
 $complete -n "$at emoji" -a 'pick' -d 'Open the emoji/glyph picker'
+
+# Font
+set -l font_targets fontconfig gtk qt foot fuzzel hypr shell discord zed vscode firefox
+
+$complete -n "$at font" -a 'get' -d 'Print the current font families'
+$complete -n "$at font" -a 'set' -d 'Set the UI and monospace font families'
+$complete -n "$at font" -a 'apply' -d 'Apply the saved fonts to system targets'
+$complete -n "$at font" -a 'hook' -d 'Update a font role and apply it'
+$complete -n "$at font" -a 'targets' -d 'List supported targets'
+
+$complete -n "$in font get" -s 'u' -l 'ui' -d 'Print the UI font'
+$complete -n "$in font get" -s 'm' -l 'mono' -d 'Print the monospace font'
+
+$complete -n "$in font set" -s 'u' -l 'ui' -d 'The UI font family' -x
+$complete -n "$in font set" -s 'm' -l 'mono' -d 'The monospace font family' -x
+$complete -n "$in font set" -s 't' -l 'target' -d 'Only apply to a single target' -xa "$font_targets"
+$complete -n "$in font set" -l 'no-apply' -d 'Save without applying to targets'
+$complete -n "$in font set" -l 'skip-shell' -d 'Do not update shell.json'
+$complete -n "$in font set" -l 'dry-run' -d 'Do not write files or run commands'
+
+$complete -n "$in font apply" -s 't' -l 'target' -d 'Only apply to a single target' -xa "$font_targets"
+$complete -n "$in font apply" -l 'skip-shell' -d 'Do not update shell.json'
+$complete -n "$in font apply" -l 'dry-run' -d 'Do not write files or run commands'
+
+$complete -n "$in font hook && test (count (__caelestia_words)) -eq 2" -a 'ui mono' -d 'Font role'
 
 # Wallpaper
 $complete -n "$at wallpaper" -a 'get' -d 'Print the current wallpaper path'

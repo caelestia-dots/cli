@@ -8,6 +8,7 @@
 #include "clipboard/clipboard.hpp"
 #include "dots/dots.hpp"
 #include "emoji/emoji.hpp"
+#include "font/font.hpp"
 #include "parser/node.hpp"
 #include "record/record.hpp"
 #include "scheme/scheme.hpp"
@@ -77,6 +78,7 @@ int main(int argc, char** argv) {
             record::parserNode(),
             clipboard::parserNode(),
             emoji::parserNode(),
+            font::parserNode(),
             wallpaper::parserNode(),
             dots::installNode(),
             dots::updateNode(),
