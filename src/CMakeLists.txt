@@ -12,6 +12,7 @@ add_subdirectory(app)
 add_subdirectory(clipboard)
 add_subdirectory(dots)
 add_subdirectory(emoji)
+add_subdirectory(font)
 add_subdirectory(record)
 add_subdirectory(scheme)
 add_subdirectory(screenshot)
@@ -32,6 +33,7 @@ target_link_libraries(caelestia PRIVATE
     caelestia-clipboard
     caelestia-dots
     caelestia-emoji
+    caelestia-font
     caelestia-record
     caelestia-scheme
     caelestia-screenshot
